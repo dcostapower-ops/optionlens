@@ -94,3 +94,63 @@ as the COMPLETE set — anything missing from the deploying tree is deleted.
 | `vizardis-monitor.html` | 533627 | differs |
 | `vizplan-helpers.js` | 12387 | differs |
 | `vzd-api.js` | 4027 | differs |
+
+---
+
+## Worker script — `worker/index.bundled.js`
+
+Added 2026-12-01. The **deployed Worker code**, pulled from Cloudflare. This is
+what actually runs; the assets above are only what it serves.
+
+**199,569 bytes / 4,678 lines.** Parses clean under `node --check`. Exports
+`ScreenerCoordinator` (the Durable Object) and a default handler with both
+`fetch()` and `scheduled()`.
+
+It is the **esbuild output** wrangler produced, not source: `__defProp`/`__name`
+helpers at the top, a stripped `sourceMappingURL=index.js.map` footer (the map
+itself is not served). Readable and restorable; not a drop-in replacement for
+`src/index.js`.
+
+### The drift that matters
+
+| | deployed | `src/index.js` in this repo |
+|---|---|---|
+| lines | 4,678 | 620 |
+| bytes | 199,569 | 26,954 |
+| `/api/*` surfaces | **41** | **3** |
+| `scheduled()` handler | yes | no |
+
+The repo's Worker routes only `/api/polygon/`, `/api/db/` and `/api/dashboard/`.
+Production routes 38 more, among them:
+
+    /api/checkout                      /api/webhook/stripe
+    /api/payment-methods/*             /api/subscription/*
+    /api/admin/maintenance             /api/admin/user-tier
+    /api/admin/payment-transactions    /api/admin/subscription-pricing
+    /api/admin/toggle-admin            /api/admin/revoke-session
+    /api/admin/reactivate-user         /api/admin/currency-rates
+    /api/research/*                    /api/strategies
+    /api/fundamentals                  /api/liq-history
+    /api/vizai   /api/vizdetect        /api/vizardis/
+    /api/activity-log                  /api/run-stats
+    /api/subscription-tiers            /api/user/last-transaction
+
+Production also has a `scheduled()` handler for the `0 1 * * *` cron; the repo
+copy has none.
+
+### Consequence
+
+**`wrangler deploy` from this repo, or from any tree whose `src/index.js` is
+the 620-line version, would delete all 38 endpoints** — Stripe billing, the
+entire admin console backend, and the daily cron. Nothing warns first.
+
+Before any deploy, check the `src/index.js` of the deploying tree. If it is not
+on the order of 4,600 lines / ~199 KB, it is not production and must not ship.
+
+### Not captured here
+
+- `index.js.map` — not served by Cloudflare
+- Worker **secrets** (`POLYGON_KEY`, Stripe keys, Supabase service key, ...) —
+  write-only in Cloudflare by design; cannot be read back by any API
+- KV contents of `SCREENER_CACHE`
+- Durable Object stored state
