@@ -1477,13 +1477,16 @@ async function fetchDailyOps(){
     const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
     // ── Fetch all data in parallel ──
-    const [batchStates, batchRuns, ivStateR, taCounts, ivCounts, suspendR] = await Promise.all([
+    const [batchStates, batchRuns, ivStateR, taCounts, ivCounts, suspendR, taLatestRow] = await Promise.all([
       fetch(SUPA+'/rest/v1/batch_state?select=*&order=trading_date.desc&limit=7',{headers:H}).then(r=>r.json()).catch(()=>[]),
       fetch(SUPA+'/rest/v1/batch_run?select=*&order=trading_date.desc&limit=7',{headers:H}).then(r=>r.json()).catch(()=>[]),
       fetch(SUPA+'/rest/v1/app_config?key=eq.iv_batch_state&select=value',{headers:H}).then(r=>r.json()).catch(()=>[]),
       fetch(SUPA+'/rest/v1/batch_run?select=trading_date,tickers_done,status&order=trading_date.desc&limit=7',{headers:H}).then(r=>r.json()).catch(()=>[]),
       fetch(SUPA+'/rest/v1/options_iv_cache?select=cached_at&order=cached_at.desc&limit=1',{headers:H}).then(r=>r.json()).catch(()=>[]),
       fetch(SUPA+'/rest/v1/app_config?key=eq.cron_pause_state&select=value',{headers:H}).then(r=>r.json()).catch(()=>[]),
+      // Ground truth for freshness: the newest date that actually has ta_cache ROWS.
+      // batch_state is bookkeeping and can claim a date it never wrote (see TECH-DEBT Item 10).
+      fetch(SUPA+'/rest/v1/ta_cache?select=trading_date&order=trading_date.desc&limit=1',{headers:H}).then(r=>r.json()).catch(()=>[]),
     ]);
     const _suspVal = suspendR?.[0]?.value;
     const _isSuspended = _suspVal && (typeof _suspVal === 'object' ? _suspVal.paused : false);
@@ -1536,7 +1539,7 @@ async function fetchDailyOps(){
       taDetail.innerHTML =
         'Date: <b style="color:#cdd9e5;">'+s.trading_date+'</b>'+ (_isSuspended ? ' <span style="color:#f85149;font-weight:700;">⏸ CRON PAUSED at '+_suspTime+'</span>' : _isOffDay ? ' <span style="color:#58a6ff;">(market closed)</span>' : '') +'<br>'
         +'Function: <b style="color:#cdd9e5;">ta-batch</b> · Cron: <b style="color:#cdd9e5;">*/2 * * * *</b> (every 2 min)<br>'
-        +'Indicator: <b style="color:#cdd9e5;">'+(indIdx+1)+'/'+totalInds+'</b> · Ticker: <b style="color:#cdd9e5;">'+tkIdx+'/'+totalTk+'</b><br>'
+        +'Indicator: <b style="color:#cdd9e5;">'+Math.min(indIdx+1,totalInds)+'/'+totalInds+'</b> · Ticker: <b style="color:#cdd9e5;">'+tkIdx+'/'+totalTk+'</b><br>'
         +'Last activity: <b style="color:#cdd9e5;">'+(ago!==null?(ago<60?ago+'min':ago<1440?Math.round(ago/60)+'hr':Math.round(ago/1440)+'d')+' ago':'—')+'</b>'
         +(isComplete && latestRun?.completed_at ? '<br>Completed: <b style="color:#00e5a8;">'+new Date(latestRun.completed_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/New_York'})+' ET</b>':'');
 
@@ -1701,13 +1704,26 @@ async function fetchDailyOps(){
         else { checks.push('⏳ IV-batch waiting for market open'); }
       }
 
-      // Check 3: ta_cache has recent data
-      const latestTaDate = latestState?.trading_date;
-      if(latestTaDate){
-        const daysOld = Math.round((Date.now()-new Date(latestTaDate+'T16:00:00').getTime())/86400000);
-        if(daysOld<=1){ checks.push('✅ ta_cache is fresh ('+latestTaDate+')'); }
-        else if(daysOld<=3){ checks.push('⚠️ ta_cache is '+daysOld+' days old ('+latestTaDate+')'); }
-        else { checks.push('❌ ta_cache is '+daysOld+' days stale ('+latestTaDate+')'); errors++; }
+      // Check 3: ta_cache has recent data.
+      // Measured against ta_cache ITSELF, never batch_state. The previous version read
+      // latestState.trading_date (bookkeeping), so it reported "fresh (2026-11-30)" for
+      // five weeks while ta_cache held zero rows for that date. See TECH-DEBT Item 10.
+      const taRowsDate = taLatestRow?.[0]?.trading_date || null;
+      if(!taRowsDate){
+        checks.push('❌ ta_cache is EMPTY — no rows at all'); errors++;
+      } else {
+        const daysOld = Math.round((Date.now()-new Date(taRowsDate+'T16:00:00').getTime())/86400000);
+        if(daysOld<=1){ checks.push('✅ ta_cache is fresh ('+taRowsDate+')'); }
+        else if(daysOld<=3){ checks.push('⚠️ ta_cache is '+daysOld+' days old ('+taRowsDate+')'); }
+        else { checks.push('❌ ta_cache is '+daysOld+' days stale ('+taRowsDate+')'); errors++; }
+
+        // Divergence detector: bookkeeping ahead of real data is exactly how the
+        // Oct-Nov 2026 outage stayed invisible. Surface it loudly.
+        if(latestState?.trading_date && latestState.trading_date > taRowsDate){
+          checks.push('❌ batch_state claims '+latestState.trading_date
+            +' but ta_cache has no rows past '+taRowsDate+' — batch reporting success without writing');
+          errors++;
+        }
       }
 
       // Check 4: ta-batch not stuck (only on trading days during market hours)
@@ -1776,9 +1792,14 @@ async function fetchDailyOps(){
       const dow = dayNames[new Date(dt+'T12:00:00').getDay()];
       const taInfo = taCountMap[dt] || {};
       const taStatus = run?.status || state?.status || taInfo.status || '—';
-      const taTk = taInfo.tickers || (state?.status==='complete' ? (run?.tickers_done||liveTotal) : '—');
-      const taCol = taStatus==='complete'?'#00e5a8':taStatus==='running'?'#e5792a':'#555570';
-      const taIcon = taStatus==='complete'?'✅':taStatus==='running'?'🔄':'—';
+      // Use ?? not ||: tickers_done of 0 is a real value and must not fall through
+      // to liveTotal, which would paint an empty day as a full one.
+      const taTkRaw = taInfo.tickers ?? (state?.status==='complete' ? (run?.tickers_done ?? 0) : null);
+      const taTk = taTkRaw === null ? '—' : taTkRaw;
+      // "complete" with 0 tickers wrote nothing — never show it as a green success.
+      const taPhantom = taStatus==='complete' && taTkRaw === 0;
+      const taCol = taPhantom?'#f85149':taStatus==='complete'?'#00e5a8':taStatus==='running'?'#e5792a':'#555570';
+      const taIcon = taPhantom?'⚠️':taStatus==='complete'?'✅':taStatus==='running'?'🔄':'—';
 
       // IV status: check if iv_batch_state matches this date
       let ivStatus = '—';
@@ -1800,7 +1821,7 @@ async function fetchDailyOps(){
       return `<tr style="border-bottom:1px solid #141e2e;${hasError?'background:rgba(255,51,85,.03)':''}">
         <td style="padding:5px 10px;color:#cdd9e5;font-weight:700;">${dt}${isToday?' <span style="color:#e3b341;font-size:9px;">TODAY</span>':''}</td>
         <td style="padding:5px 10px;color:#8888aa;">${dow}</td>
-        <td style="padding:5px 10px;text-align:center;">${taIcon} <span style="color:${taCol};font-weight:600;">${taStatus}</span></td>
+        <td style="padding:5px 10px;text-align:center;">${taIcon} <span style="color:${taCol};font-weight:600;" ${taPhantom?'title="batch_state says complete but 0 tickers were written"':''}>${taPhantom?'complete (0 rows)':taStatus}</span></td>
         <td style="padding:5px 10px;text-align:right;color:#cdd9e5;">${typeof taTk==='number'?taTk.toLocaleString():taTk}</td>
         <td style="padding:5px 10px;text-align:center;">${ivIcon} <span style="color:${ivCol};font-weight:600;">${ivStatus}</span></td>
         <td style="padding:5px 10px;text-align:right;color:#cdd9e5;">${ivContracts}</td>
@@ -1910,8 +1931,14 @@ async function doRefresh(){
 
 function renderHero(state,counts,td){
   const total=INDS.reduce((s,ind)=>s+counts[ind],0);
-  const pct=Math.round(total/(INDS.length*liveTotal)*100);
-  const isDone=state?.status==='complete';
+  // liveTotal can be 0 (no ta_cache rows for this date) -> guard the divide, else NaN%
+  const pct = liveTotal>0 ? Math.round(total/(INDS.length*liveTotal)*100) : 0;
+  // A batch is only "done" if it actually WROTE something. batch_state.status alone
+  // reported complete for five weeks on zero rows, and unlocked Trade Ideas with it.
+  const hasData = liveTotal>0 && total>0;
+  const claimsDone = state?.status==='complete';
+  const isDone = claimsDone && hasData;
+  const isPhantom = claimsDone && !hasData;   // says complete, wrote nothing
   const isRun=state?.status==='running';
   document.getElementById('bigPct').textContent=pct+'%';
   document.getElementById('bigPct').className='big-pct '+(isDone?'done':isRun?'run':'pend');
@@ -1922,7 +1949,16 @@ function renderHero(state,counts,td){
   const bdg=document.getElementById('badge');
   const meta=document.getElementById('statusMeta');
   const eta=document.getElementById('statusEta');
-  if(isDone){
+  if(isPhantom){
+    // batch_state says complete but ta_cache has no rows for this date.
+    // Trade Ideas MUST stay locked — unlocking on an empty dataset is a user-facing bug.
+    bdg.className='badge pend';
+    bdg.innerHTML='<div class="live-dot" style="background:#f85149"></div>NO DATA';
+    meta.innerHTML=`<strong style="color:#f85149">batch_state reports complete for ${state.trading_date}, but ta_cache has 0 rows for that date.</strong>`
+      +`<br>The batch reported success without writing anything.`
+      +`<br>Trade Ideas remains <strong style="color:#f85149">LOCKED</strong>`;
+    eta.textContent='';
+  } else if(isDone){
     bdg.className='badge done';
     bdg.innerHTML='<div class="live-dot"></div>COMPLETE ✓';
     meta.innerHTML=`<strong>All 7 indicators loaded for all ${liveTotal} tickers</strong><br>Trading date: ${state.trading_date}<br>Trade Ideas is now <strong style="color:#00e5a8">UNLOCKED</strong>`;

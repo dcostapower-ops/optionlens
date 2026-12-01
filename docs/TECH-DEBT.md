@@ -469,3 +469,70 @@ completion from real `ta_cache` row counts, not `batch_state.status`.
 - **`EODHD_API_KEY`** still returns 401 — news is broken, separate vendor.
 - Make the batch functions return non-2xx on a high failure ratio, and stop
   `batch_run`/`batch_state` recording success when nothing was written.
+
+## Item 11: Admin console reported success on empty data (fixed 2026-12-01)
+**Captured:** 2026-12-01
+**Status:** Fixed in `public/m.html`; NOT YET DEPLOYED (blocked by Item 8)
+**Severity:** High — one bug was user-facing, and the set of them hid Item 10 for five weeks
+
+The Oct–Nov outage lasted five weeks partly because the monitoring said
+everything was fine. Every widget below was reporting health off `batch_state`
+bookkeeping rather than off actual `ta_cache` rows.
+
+### 1. Health check asserted freshness it never measured (user-facing risk)
+`fetchDailyOps` "Check 3: ta_cache has recent data" read
+`latestState?.trading_date` — that is **batch_state**, not ta_cache. It never
+counted a row. With a batch_state row dated 2026-11-30 and zero ta_cache rows
+for that date, it printed:
+
+> ✅ ta_cache is fresh (2026-11-30)
+
+**Fix:** added a `ta_cache?select=trading_date&order=trading_date.desc&limit=1`
+probe to the existing Promise.all and measure freshness from that. Also added a
+divergence detector that fires when `batch_state.trading_date > ` the newest
+date with real rows — i.e. the exact Item 10 failure:
+
+> ❌ batch_state claims 2026-11-30 but ta_cache has no rows past 2026-10-27
+>    — batch reporting success without writing
+
+### 2. Trade Ideas unlocked on an empty dataset (USER-FACING BUG)
+`renderHero` set `isDone = state?.status==='complete'` with no data check, then
+rendered *"All 7 indicators loaded for all 0 tickers"* and
+*"Trade Ideas is now UNLOCKED"*. For five weeks the product gate was open with
+no data behind it. Worth checking what users were actually served.
+
+**Fix:** `isDone` now requires `liveTotal>0 && total>0`. A new `isPhantom`
+branch (status complete, zero rows) renders a red NO DATA badge and states that
+Trade Ideas remains LOCKED.
+
+### 3. `NaN%` completion
+`Math.round(total/(INDS.length*liveTotal)*100)` divides by zero when
+`liveTotal` is 0. **Fix:** guarded, returns 0.
+
+### 4. 7-day history painted empty days green
+`taInfo.tickers || (…|| liveTotal)` — `||` treats a legitimate `0` as missing
+and falls through to `liveTotal`, so a day that wrote nothing could render with
+a full ticker count. The table showed five consecutive `✅ complete` rows at
+**TA Tickers = 0**. **Fix:** `??` instead of `||`, plus a `taPhantom` flag that
+renders `⚠️ complete (0 rows)` in red.
+
+### 5. Indicator counter showed `8/7`
+Off-by-one once `indicator_index` passes the last indicator.
+**Fix:** `Math.min(indIdx+1, totalInds)`.
+
+### Not fixed — needs a decision
+- The TA-BATCH card hardcodes `Cron: */2 * * * *`, but there are three ta-batch
+  crons (17 `30 21 * * 1-5`, 18 `0 11 * * 1-5`, 27 `*/10 * * * *`). One static
+  string cannot represent them; it should read `cron.job` or be removed.
+- Ticker-universe totals disagree across widgets: 706, 1394, 1481, 5180, 7177.
+  Worth tracing which is authoritative.
+- `Last write: never` sits next to `COMPLETE ✓` in the batch-config panel. That
+  field was honest throughout and would have caught this on its own — consider
+  promoting it into the health check.
+
+### Deployment note
+`public/m.html` in this repo was stale by ~71KB versus the live asset, so these
+fixes were applied on top of the deployed version pulled from the live hashed
+route (commit "Reconcile public/m.html with the deployed admin console").
+**They cannot ship until the rest of `public/` is reconciled (Item 8)** —
+`wrangler deploy` replaces every asset.
