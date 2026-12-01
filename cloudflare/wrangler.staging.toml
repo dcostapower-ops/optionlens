@@ -1,0 +1,74 @@
+# ============================================================================
+# StockVizor — STAGING   worker: stockvizor-stage
+#                        https://stockvizor-stage.fdcosta.workers.dev
+# ============================================================================
+#   npx wrangler deploy -c cloudflare/wrangler.staging.toml
+#
+# ⚠️  THIS IS NOT CURRENTLY PART OF THE DEPLOY FLOW. Read this before using it.
+#
+# deploy.ps1 in the repo root calls what it labels "staging":
+#     $STAGING_URL    = "https://lingering-sun-c298.fdcosta.workers.dev"
+#     $PRODUCTION_URL = "https://stockvizor.com"
+# Both URLs are the SAME worker — lingering-sun-c298 with workers_dev = true.
+# It deploys once, then verifies the same live deployment twice. The "staging"
+# check therefore runs AFTER production is already serving the new code: it is
+# a post-deploy smoke test, not a pre-production gate.
+#
+# The worker `stockvizor-stage` does exist in the Cloudflare account (last
+# modified 2026-08-18) and the Stockvizor repo has a scripts/deploy-staging.ps1
+# that targets it, but the optionlens deploy path — the one that actually ships
+# stockvizor.com — never touches it.
+#
+# This file is here so a REAL pre-production gate is one command away: deploy
+# to stockvizor-stage, verify, then deploy to production. Adopting it is a
+# decision for you; nothing depends on it today.
+#
+# Three deliberate differences from production:
+#
+#   1. NO routes. Staging must never claim stockvizor.com or www — those
+#      belong to lingering-sun-c298. Reached on workers.dev only.
+#
+#   2. NO [triggers]. Staging and production share ONE Supabase project
+#      (hkamukkkkpqhdpcradau). Production runs crons = ["0 1 * * *"]; if
+#      staging ran the same schedule, both Workers would fire the same batch
+#      jobs against the same live database. Cron overload is what took that
+#      database down on 2026-12-01 — see docs/TECH-DEBT.md Item 9.
+#
+#   3. Its own KV namespace — see REPLACE_ME below.
+#
+# ⚠️  STAGING HAS ITS OWN SECRETS. POLYGON_KEY was rotated on production on
+#     2026-12-01 but NOT here, so Polygon-backed features will 401 on staging
+#     until `wrangler secret put POLYGON_KEY` is run against this worker.
+# ============================================================================
+
+name = "stockvizor-stage"
+compatibility_date = "2026-04-18"
+main = "src/index.js"
+workers_dev = true
+
+# NO routes — staging must not serve stockvizor.com.
+
+[[kv_namespaces]]
+binding = "SCREENER_CACHE"
+# ⚠️  REPLACE_ME — a dedicated staging namespace.
+#     Do NOT use production's 1d557930f6054edf85113ec6176ff730: staging writes
+#     would pollute the live screener cache.
+#     The dev config uses 0a0bd2c4adcf4d03853cee3885018825 — acceptable to
+#     share with dev, or create a fresh one:
+#         npx wrangler kv namespace create SCREENER_CACHE_STAGING
+id = "REPLACE_ME_staging_kv_namespace_id"
+
+[[durable_objects.bindings]]
+name = "SCREENER_DO"
+class_name = "ScreenerCoordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScreenerCoordinator"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# NO [triggers] — see note 2 above.
