@@ -38,7 +38,7 @@ Get-ChildItem $backup -Recurse -File |
       Copy-Item $_.FullName $target
   }
 
-$liveCount = (Get-ChildItem $dest -Recurse -File).Count
+$liveCount = (Get-ChildItem $dest -Recurse -File -Force).Count
 Write-Host "Copied $liveCount live assets from the 2026-12-01 snapshot."
 
 # 2. Overlay the fixed admin console
@@ -47,15 +47,26 @@ Copy-Item $fixed (Join-Path $dest 'm.html') -Force
 $after  = (Get-Item (Join-Path $dest 'm.html')).Length
 Write-Host "Replaced m.html: $before bytes (live) -> $after bytes (fixed)."
 
-# 3. Sanity checks before anyone deploys
-$final = (Get-ChildItem $dest -Recurse -File).Count
+# 3. Strip OS/OneDrive junk. wrangler uploads EVERY file under ./public,
+#    hidden ones included, so a stray desktop.ini would be published to
+#    stockvizor.com. PowerShell's Get-ChildItem hides these without -Force,
+#    which is how one slipped past the first count.
+Get-ChildItem $dest -Recurse -File -Force |
+  Where-Object { $_.Name -in @('desktop.ini','Thumbs.db','.DS_Store') } |
+  ForEach-Object { Write-Host "Removed stray $($_.Name)"; Remove-Item $_.FullName -Force }
+
+# 4. Sanity checks before anyone deploys. -Force so hidden files are counted.
+$final = (Get-ChildItem $dest -Recurse -File -Force).Count
 if ($final -ne 46) { throw "Expected 46 assets, found $final. Do NOT deploy." }
+
+$bytes = (Get-ChildItem $dest -Recurse -File -Force | Measure-Object Length -Sum).Sum
+if ($bytes -ne 21617399) { throw "Assets total $bytes bytes, expected 21617399. Do NOT deploy." }
 
 $worker = Join-Path $here 'src\index.js'
 if (-not (Test-Path $worker)) { throw "src\index.js missing. Do NOT deploy." }
 $wsize = (Get-Item $worker).Length
-if ($wsize -lt 190000) { throw "src\index.js is only $wsize bytes - not the production worker. Do NOT deploy." }
+if ($wsize -ne 199569) { throw "src\index.js is $wsize bytes, expected 199569. If it is 204247, git rewrote line endings - run: git config core.autocrlf false; git rm --cached -r .; git reset --hard. Do NOT deploy." }
 
 Write-Host ""
-Write-Host "Ready. $final assets, worker $wsize bytes."
+Write-Host "Ready. $final assets, $bytes bytes, worker $wsize bytes."
 Write-Host "Deploy with:  npx wrangler deploy"
