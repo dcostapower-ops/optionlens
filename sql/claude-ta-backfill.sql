@@ -107,3 +107,66 @@ $fn$;
 
 -- select cron.schedule('claude-ta-backfill', '*/5 * * * *',
 --                      'select public.claude_ta_backfill_tick();');
+
+-- ═══════════════════════════════════════════════════════════════════
+-- ta_backfill_status() — one-call status for the admin console panel
+-- ═══════════════════════════════════════════════════════════════════
+-- Consumed by public/m.html (🧱 TA BACKFILL — GAP RECOVERY card), which calls
+-- POST /rest/v1/rpc/ta_backfill_status. One RPC instead of 24 count queries.
+--
+-- Returns completion measured from REAL ta_cache row counts, plus three
+-- guards the Oct-Nov outage proved were missing:
+--   driver_active  — the cron is enabled (cron.job is not reachable over
+--                    PostgREST, hence security definer)
+--   quote_health   — catches the Polygon key dying again mid-backfill
+--   abandoned      — dates left status='running' and idle >60min.
+--                    ta-batch DELETES their ta_cache at 2h. See the hazard
+--                    note at the top of this file.
+--
+-- Exposed to anon because the admin page authenticates with the anon key,
+-- matching get_batch_cron_jobs(). Returns aggregate counts only, no user data.
+
+create or replace function public.ta_backfill_status()
+returns table(
+  pct numeric, rows_done bigint, rows_target bigint,
+  days_done int, days_total int,
+  in_flight_date text, in_flight_rows bigint, in_flight_idle_min numeric,
+  abandoned text, quote_health text, driver_active boolean
+)
+language sql
+security definer
+set search_path = public, cron
+as $fn$
+  with targets as (
+    select to_char(g.d,'YYYY-MM-DD') as ds
+    from generate_series('2026-10-27'::date,'2026-11-30'::date, interval '1 day') g(d)
+    where extract(isodow from g.d) between 1 and 5 and g.d::date <> '2026-11-26'
+  ), d as (
+    select t.ds,
+           (select count(*) from ta_cache tc where tc.trading_date = t.ds) as rows,
+           (select bs.status from batch_state bs where bs.trading_date = t.ds) as status,
+           (select round(extract(epoch from (now()-bs.last_updated))/60)
+              from batch_state bs where bs.trading_date = t.ds) as idle_min
+    from targets t
+  )
+  select
+    round(100.0*sum(d.rows)/nullif(count(*)*7177,0),2),
+    sum(d.rows)::bigint,
+    (count(*)*7177)::bigint,
+    count(*) filter (where coalesce(d.status,'')='complete' and d.rows>0)::int,
+    count(*)::int,
+    (select x.ds from d x where x.status='running' order by x.ds desc limit 1),
+    (select x.rows from d x where x.status='running' order by x.ds desc limit 1),
+    (select x.idle_min from d x where x.status='running' order by x.ds desc limit 1),
+    coalesce((select string_agg(x.ds,', ' order by x.ds) from d x
+               where x.status='running' and x.idle_min > 60),''),
+    (select ch.status from cache_health ch where ch.cache_name='quote_cache'),
+    coalesce((select j.active from cron.job j where j.jobname='claude-ta-backfill'), false)
+  from d;
+$fn$;
+
+grant execute on function public.ta_backfill_status() to anon, authenticated;
+
+-- Cleanup when the gap is filled:
+--   drop function public.ta_backfill_status();
+--   (and remove the backfill card from public/m.html)

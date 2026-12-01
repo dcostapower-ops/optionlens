@@ -353,6 +353,22 @@ tr:hover td{background:rgba(255,255,255,.015)}
     </div>
   </div>
 
+  <!-- TA Backfill (recovery of the 2026-10-27..2026-11-30 gap) -->
+  <div id="backfillWrap" style="margin-bottom:18px;display:none;">
+    <div class="sec-label" style="font-size:11px;margin-bottom:6px;">🧱 TA BACKFILL — GAP RECOVERY</div>
+    <div id="backfillCard" style="border:1px solid #2a3a50;border-left:3px solid #58a6ff;border-radius:6px;padding:12px 14px;background:#0e1525;">
+      <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;">
+        <div id="bfPct" style="font-size:28px;font-weight:700;color:#58a6ff;font-family:'JetBrains Mono',monospace;">--%</div>
+        <div id="bfRows" style="font-size:12px;color:#9ab0c4;font-family:'JetBrains Mono',monospace;"></div>
+        <div id="bfDays" style="font-size:12px;color:#9ab0c4;font-family:'JetBrains Mono',monospace;"></div>
+      </div>
+      <div style="height:6px;background:#1b2740;border-radius:3px;margin:10px 0;overflow:hidden;">
+        <div id="bfBar" style="height:100%;width:0%;background:#58a6ff;transition:width .4s;"></div>
+      </div>
+      <div id="bfDetail" style="font-size:11px;color:#9ab0c4;font-family:'JetBrains Mono',monospace;line-height:1.7;"></div>
+    </div>
+  </div>
+
   <!-- 7-Day History -->
   <div id="opsHistoryWrap" style="margin-bottom:18px;">
     <div class="sec-label" style="font-size:11px;margin-bottom:6px;">📅 7-DAY RUN HISTORY</div>
@@ -1926,7 +1942,59 @@ async function doRefresh(){
   fetchDailyOps();
   fetchBatchConfig();
   checkCronStatus();
+  fetchBackfillStatus();
   startCountdown();
+}
+
+// ── TA BACKFILL STATUS ──────────────────────────────────────────────────────
+// Recovery of the 2026-10-27..2026-11-30 gap left by the Polygon key outage.
+// Single RPC (ta_backfill_status) so the page does not run 24 count queries.
+// Hides itself once the backfill is done, so it leaves no clutter behind.
+async function fetchBackfillStatus(){
+  const wrap=document.getElementById('backfillWrap');
+  if(!wrap) return;
+  try{
+    const r=await fetch(SUPA+'/rest/v1/rpc/ta_backfill_status',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:'{}'});
+    const s=(await r.json())?.[0];
+    if(!s){ wrap.style.display='none'; return; }
+
+    const done = s.days_done >= s.days_total;
+    if(done){ wrap.style.display='none'; return; }   // nothing left to show
+    wrap.style.display='';
+
+    const pct = Number(s.pct||0);
+    document.getElementById('bfPct').textContent = pct.toFixed(2)+'%';
+    document.getElementById('bfRows').textContent = (s.rows_done||0).toLocaleString()+' / '+(s.rows_target||0).toLocaleString()+' rows';
+    document.getElementById('bfDays').textContent = (s.days_done||0)+' / '+(s.days_total||0)+' days complete';
+    document.getElementById('bfBar').style.width = Math.min(pct,100)+'%';
+
+    const lines=[];
+    if(s.in_flight_date){
+      lines.push('In progress: <b style="color:#cdd9e5;">'+s.in_flight_date+'</b> — '
+        +(s.in_flight_rows||0).toLocaleString()+' rows, last advanced '+(s.in_flight_idle_min??'?')+'m ago');
+    } else {
+      lines.push('<span style="color:#e3b341;">No date currently in flight</span>');
+    }
+    // Driver liveness — if this stops, nothing advances.
+    lines.push(s.driver_active
+      ? 'Driver: <b style="color:#00e5a8;">active</b> (cron claude-ta-backfill)'
+      : 'Driver: <b style="color:#f85149;">STOPPED</b> — backfill will not progress');
+    // Polygon key regression guard: the backfill silently yields nothing if it dies again.
+    lines.push(s.quote_health==='healthy'
+      ? 'Polygon key: <b style="color:#00e5a8;">healthy</b>'
+      : 'Polygon key: <b style="color:#f85149;">'+(s.quote_health||'unknown')+'</b> — check quote_cache');
+    // The 2-hour hazard: ta-batch deletes ta_cache for a date left running >2h.
+    if(s.abandoned){
+      lines.push('<b style="color:#f85149;">⚠️ ABANDONED: '+s.abandoned
+        +' — running but idle &gt;60m. ta-batch DELETES these rows at 2h. Investigate now.</b>');
+    }
+    document.getElementById('bfDetail').innerHTML = lines.join('<br>');
+    document.getElementById('backfillCard').style.borderLeftColor =
+      s.abandoned ? '#f85149' : (!s.driver_active || s.quote_health!=='healthy') ? '#e3b341' : '#58a6ff';
+  }catch(e){
+    wrap.style.display='';
+    document.getElementById('bfDetail').innerHTML='<span style="color:#f85149;">Backfill status unavailable: '+e.message+'</span>';
+  }
 }
 
 function renderHero(state,counts,td){
