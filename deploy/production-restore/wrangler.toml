@@ -23,14 +23,37 @@
 # ============================================================================
 
 name = "lingering-sun-c298"
-compatibility_date = "2026-04-18"
 main = "src/index.js"
-workers_dev = true   # also reachable at lingering-sun-c298.workers.dev
+workers_dev = true     # also reachable at lingering-sun-c298.workers.dev
+preview_urls = true
 
+# Reconciled 2026-12-01 against the LIVE Worker. A deploy attempt showed the
+# running config had drifted past the wrangler.toml on the deploying PC (dated
+# 2026-05-31) - these settings had been changed through the Cloudflare
+# dashboard since. Values below are the remote ones; deploying now changes the
+# Worker code and assets only, and leaves its settings as they are.
+compatibility_date = "2026-07-21"
+compatibility_flags = ["nodejs_compat"]
+
+# Four entries, not two. The /* patterns are route matches; the bare hostnames
+# with custom_domain are the Custom Domain bindings that actually attach
+# stockvizor.com and www.stockvizor.com to this Worker. Dropping the latter two
+# would detach both domains.
 routes = [
   { pattern = "stockvizor.com/*",     zone_name = "stockvizor.com" },
   { pattern = "www.stockvizor.com/*", zone_name = "stockvizor.com" },
+  { pattern = "stockvizor.com",       zone_name = "stockvizor.com", custom_domain = true },
+  { pattern = "www.stockvizor.com",   zone_name = "stockvizor.com", custom_domain = true },
 ]
+
+# Workers Logs is ON in production. Omitting this block makes wrangler default
+# it to false and silently turn logging off.
+[observability]
+enabled = true
+redact_query_string = false
+
+  [observability.logs]
+  enabled = true
 
 [[kv_namespaces]]
 binding = "SCREENER_CACHE"

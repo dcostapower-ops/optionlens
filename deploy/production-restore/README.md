@@ -36,6 +36,29 @@ This tree avoids all of that by starting from production itself.
 | `assemble.ps1` | populates `public/` from the live snapshot, then overlays the fixed `m.html`. |
 | `public/` | not committed — `assemble.ps1` builds it. |
 
+## The config had drifted too
+
+A first deploy attempt on 2026-12-01 was aborted at wrangler's confirmation
+prompt. It reported that the running Worker's settings differ from the
+`wrangler.toml` captured from the deploying PC (dated 2026-05-31) — someone had
+changed them through the Cloudflare dashboard since. Deploying would have
+overwritten live settings with older ones:
+
+| would have been lost | effect |
+|---|---|
+| `compatibility_flags = ["nodejs_compat"]` | Node compatibility off — any code path using a Node built-in breaks at runtime, whenever it is next hit |
+| `compatibility_date` 2026-07-21 | rolled back three months to 2026-04-18 |
+| two `custom_domain` route entries | these are what actually attach `stockvizor.com` and `www.stockvizor.com` to the Worker; the `/*` patterns are not the same thing |
+| `observability.enabled`, `logs.enabled` | Workers Logs silently turned off |
+| `preview_urls` | minor |
+
+`wrangler.toml` here now carries the remote values, so a deploy changes the
+Worker code and its assets and leaves the settings alone. Wrangler should no
+longer prompt about config drift.
+
+**If it prompts again, answer `n`** and treat the diff as new drift to
+reconcile — do not accept the override.
+
 ## Deploy
 
 ```powershell
