@@ -409,3 +409,63 @@ DELETE FROM cron.job_run_details WHERE end_time < now() - interval '7 days';
 ```
 
 Add it to jobid 29 (`batch-run-cleanup`) so it stays pruned.
+
+## Item 10: Polygon key rotation + TA backfill (resolved 2026-12-01)
+**Captured:** 2026-12-01
+**Status:** Key rotated in both stores; TA backfill running; IV and news outstanding
+**Severity:** Was High (no market data for 5 weeks)
+
+### Root cause
+The Massive/Polygon API key was rejected with `401 Unknown API Key` from
+~2026-10-26. `ta_cache` took no rows for 24 trading days.
+
+Two false leads worth recording so nobody re-walks them:
+- **Not the base URL.** `api.polygon.io` and `api.massive.com` are the SAME
+  service — Polygon.io renamed itself to Massive (their changelog, 2025-10-30).
+  Both hosts return identical error envelopes and both work with a valid key.
+  The 24 hardcoded `api.polygon.io` occurrences need no change. Moving to
+  `api.massive.com` is hygiene only (legacy alias), not a fix.
+- **Not a missing or misnamed secret.** Every function guards with
+  `if (!POLYGON_KEY) return 'POLYGON_API_KEY not set'` (HTTP 500). Zero such
+  responses were logged, so the secret was present — its value was simply dead.
+
+### Why it went unnoticed for five weeks
+1. `quote-fan-out` returns **HTTP 200 with `"ok": true`** while 63 of 73
+   symbols fail. pg_cron therefore records "succeeded".
+2. `ta-batch` advanced `batch_state` and wrote `status='complete'` with
+   `tickers_done=7177` on days where it fetched nothing.
+3. `movers-fan-out` records `status='failed'` with an EMPTY `last_error`.
+4. pg_net's default 5s timeout truncates responses from functions that run up
+   to 115s, so results never reach the DB (`timeout_milliseconds` fixes this).
+
+Any one of these would have caught it. All four are worth fixing.
+
+### Secret names (they differ per platform — easy to get wrong)
+| Store | Name |
+|---|---|
+| Supabase edge functions | `POLYGON_API_KEY` (canonical; `POLYGON_KEY` is only a `??` fallback) |
+| Cloudflare Worker `lingering-sun-c298` | `POLYGON_KEY` |
+
+`wrangler secret put POLYGON_KEY` is safe — it writes the binding via the
+settings API and does NOT upload code or assets, so it is unaffected by the
+`public/` drift in Item 8.
+
+### Verified fixed
+- `quote-fan-out`: 73/73 symbols, `cache_health.status = healthy`
+- Worker proxy: `GET /api/polygon/v2/snapshot/...` returns live data (HTTP 200)
+
+### Recovery
+`ta-batch` would not reprocess the gap because `batch_state` claimed each day
+was complete. See `sql/claude-ta-backfill.sql` for the driver added to walk
+the gap (cron job `claude-ta-backfill`, `*/5`, 180s cooldown). It judges
+completion from real `ta_cache` row counts, not `batch_state.status`.
+
+### Still outstanding
+- **IV batch** has no data since **2026-08-17** — note that `ta_cache` was
+  healthy until 2026-10-26, so there is an unexplained Aug-Oct failure beyond
+  the key. Current blocker is self-reported: *"All 5123 tickers skipped — no
+  prices found in ta_cache"*, i.e. it waits on the TA backfill. Re-diagnose
+  once TA has data.
+- **`EODHD_API_KEY`** still returns 401 — news is broken, separate vendor.
+- Make the batch functions return non-2xx on a high failure ratio, and stop
+  `batch_run`/`batch_state` recording success when nothing was written.
