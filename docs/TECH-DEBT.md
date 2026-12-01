@@ -323,35 +323,50 @@ Consider also a short-TTL cache on the `/auth/v1/user` check — as written it
 adds a Supabase auth round-trip to every single Polygon request, which is a
 meaningful latency and load cost on a chart-heavy page.
 
-## Item 8: Repo/production Worker drift
-**Captured:** 2026-09-29
-**Status:** `src/index.js` reconciled; `public/` assets still drifted
-**Severity:** High (a deploy from a stale repo silently destroys production)
+## Item 8: `optionlens` is the PREDECESSOR repo — not the deploy source
+**Captured:** 2026-09-29, corrected 2026-12-01
+**Status:** Resolved as a misdiagnosis. No drift to fix here.
+**Severity:** High if acted on — a deploy from this repo would wreck production
 
-### What happened
-`src/index.js` had drifted to 620 lines / 3 API surfaces while the deployed
-Worker `lingering-sun-c298` served 4,678 lines / 22 API surfaces. A
-`wrangler deploy` from this repo would have deleted 19 API surfaces including
-Stripe checkout, the Stripe webhook, payment methods, all admin endpoints,
-subscriptions, research, strategies, and the `scheduled()` cron handler — and
-reverted page routing so the hashed dashboard URL stopped resolving.
+### The original (wrong) conclusion
+This item previously recorded `src/index.js` and `public/` as having "drifted"
+from the deployed Worker, and proposed reconciling them.
 
-`src/index.js` has since been replaced with the recovered production bundle
-(see the header comment in that file for provenance and how to re-diff).
+### What is actually true
+`optionlens` is the **predecessor project**. The live repository is
+**`github.com/dcostapower-ops/Stockvizor`**, created 2026-07-12 with a
+"production snapshot — worker lingering-sun-c298, all source files". Work moved
+there in July 2026 and this repo was left behind.
 
-### Still outstanding
-- **`public/` is not reconciled.** Production routes to pages this repo does
-  not contain at all: `r.html`, `charts.html`, `backtest.html`, `logout.html`,
-  `research.html`, `home-preview.html`, `maintenance.html`,
-  `vizardis-monitor.html`. The repo's `index.html`, `s.html`, `v.html` may also
-  be behind production. **Do not `wrangler deploy` until `public/` is verified**
-  — assets are served via the ASSETS binding, so a deploy replaces them all.
-- Page routing in production uses 32-char hashed paths, not `/v` `/s` `/m`.
-  Those short paths are in `OLD_PATHS` and return 404.
-- `README.md` calls this repo "the deploy source of truth". That is not yet
-  true and the claim is dangerous until `public/` is reconciled.
-- `stockvizor-stage` is ahead of production (Item 7) with no process keeping
-  the two in sync.
+That explains every apparent anomaly at once:
+- `src/index.js` 620 lines here vs 4,678 deployed
+- `public/` holding 11 files here vs 45 in Stockvizor
+- the eight "missing" pages (`charts.html`, `vizardis-monitor.html`,
+  `backtest.html`, `research.html`, `r.html`, `logout.html`,
+  `maintenance.html`, `home-preview.html`)
+- `s.html` at 1,003,464 bytes here vs 97,052 in Stockvizor — a real refactor,
+  not corruption
+
+Nothing was lost and nothing needs reconstructing. An earlier plan to rebuild
+`public/` by crawling the live site was abandoned for this reason: Stockvizor's
+`public/` also contains assets no crawl would find (`hero-bg.mp4` at 8MB, hero
+scenes, chart JPEGs, favicons, `tour.js`, `sv-header/footer/helpers.js`,
+`tailwind.css`, `r.html.bak`), all of which a reconstructed deploy would have
+deleted.
+
+### The one real gap
+Stockvizor HEAD is 2026-08-18; production deployed 2026-08-21. Every public
+asset is slightly smaller in the repo than live (e.g. `charts.html` 671,299 vs
+710,714 — +39KB), so roughly three days of changes were deployed and never
+committed. Whoever deploys must do so from a tree holding current versions of
+all 45 files: `wrangler deploy` uploads `public/` as the COMPLETE set, so any
+file older or absent in the deploying tree is rolled back or deleted.
+
+Per `DEPLOYMENT.md` in Stockvizor the pipeline is VizorCM -> Staging ->
+Production, never a direct deploy.
+
+### Do not deploy from this repo
+`optionlens` should be treated as an archive. Changes belong in Stockvizor.
 
 ## Item 9: pg_cron overload took the database down (incident 2026-09-29)
 **Captured:** 2026-09-29
