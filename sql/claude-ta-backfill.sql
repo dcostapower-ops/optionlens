@@ -8,7 +8,8 @@
 -- nothing, so after the key was rotated the batch believed every day was
 -- already finished and exited in ~91ms doing no work.
 --
--- This driver walks the gap (2026-10-27 .. 2026-11-30), issuing mode=reset
+-- This driver walks the gap (2026-11-30 .. 2026-10-27, NEWEST FIRST so the
+-- dates users actually look at recover first), issuing mode=reset
 -- for any date falsely marked complete, then mode=full, one chunk at a time.
 --
 -- KEY DESIGN POINT: completion is judged from ACTUAL ta_cache row counts,
@@ -49,7 +50,7 @@ begin
     and g.d::date <> '2026-11-26'::date                     -- Thanksgiving 2026
     and (select count(*) from ta_cache tc
           where tc.trading_date = to_char(g.d,'YYYY-MM-DD')) < 6000
-  order by g.d
+  order by g.d desc
   limit 1;
 
   if tgt is null then return 'backfill_complete'; end if;
