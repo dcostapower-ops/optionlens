@@ -124,9 +124,23 @@ tr:hover td{background:rgba(255,255,255,.015)}
   .admin-tab{font-family:'Courier New',monospace;font-size:12px;font-weight:600;padding:8px 18px;border:none;cursor:pointer;background:transparent;color:#8888aa;border-bottom:2px solid transparent;transition:all .2s;}
   .admin-tab:hover{color:#f0f0fa;}
   .admin-tab.active{color:#e5792a;border-bottom-color:#e5792a;}
+  .ri-section{background:#0d1117;border:1px solid #1e2a42;border-radius:8px;padding:14px 16px;margin-bottom:14px}
+  .ri-section-hd{font-size:12px;font-weight:700;color:#7dd3fc;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
+  .ri-report-row{display:flex;align-items:center;gap:10px;padding:6px 0;flex-wrap:wrap}
+  .ri-report-title{font-size:12px;color:#e2e8f0;flex:1;min-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ri-img-status{font-size:10px;font-family:monospace;color:#64748b;white-space:nowrap}
+  .ri-img-status.has-images{color:#22c55e}
+  .ri-gen-btn{padding:5px 14px;border-radius:4px;border:1px solid rgba(99,102,241,.4);background:rgba(99,102,241,.12);color:#a5b4fc;font-size:11px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap}
+  .ri-gen-btn:hover:not(:disabled){border-color:#818cf8;background:rgba(99,102,241,.25);color:#e0e7ff}
+  .ri-gen-btn:disabled{opacity:.4;cursor:not-allowed}
+  .ri-gen-btn.generating{color:#fbbf24;border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08)}
+  .ri-thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .ri-thumb{width:120px;height:68px;object-fit:cover;border-radius:4px;border:1px solid #1e2a42}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/auth-tier.js"></script>
+<script src="/hint-engine.js"></script>
 </head>
 <body>
 
@@ -220,6 +234,12 @@ tr:hover td{background:rgba(255,255,255,.015)}
     </div>
     <button class="btn-ref" onclick="doRefresh()">↻ Refresh Now</button>
     <button class="btn-ref" id="invokeBtn" onclick="startAuto()" style="background:#00e5a8;color:#000;font-weight:700;margin-left:8px;">▶ Auto-Run</button>
+    <button id="maintBtn" onclick="toggleMaintenance()"
+            style="background:transparent;border:1px solid #555570;color:#8888aa;
+                   padding:7px 14px;border-radius:8px;font-size:11px;font-weight:600;
+                   cursor:pointer;font-family:'Courier New',monospace;margin-left:8px;">
+      🔧 Maintenance: OFF
+    </button>
     <button class="btn-ref" onclick="adminSignOut()" style="background:transparent;border:1px solid #ff3355;color:#ff3355;margin-left:8px;">🚪 Sign Out</button>
   </div>
 </div>
@@ -228,6 +248,12 @@ tr:hover td{background:rgba(255,255,255,.015)}
 <div style="background:#0d0d17;border-bottom:1px solid #1e1e2e;padding:0 24px;display:flex;gap:0;">
   <button class="admin-tab active" id="tabBatch" onclick="switchAdminTab('batch')">📊 Batch Monitor</button>
   <button class="admin-tab" id="tabUsers" onclick="switchAdminTab('users')">👥 Users</button>
+  <button class="admin-tab" id="tabResearch" onclick="switchAdminTab('research')">📸 Research Images</button>
+  <button class="admin-tab" id="tabVizardis" onclick="switchAdminTab('vizardis')">🔬 Vizardis</button>
+  <button class="admin-tab" id="tabVizPipeline" onclick="switchAdminTab('vizpipeline')">📈 Pipeline</button>
+  <button class="admin-tab" id="tabPricing" onclick="switchAdminTab('pricing')">💰 Pricing</button>
+  <button class="admin-tab" id="tabTransactions" onclick="switchAdminTab('transactions')">🧾 Transactions</button>
+  <button class="admin-tab" id="tabExchangeRates" onclick="switchAdminTab('exchange-rates')">🌐 Currencies</button>
 </div>
 
 <div id="panelBatch">
@@ -244,6 +270,21 @@ tr:hover td{background:rgba(255,255,255,.015)}
     </div>
   </div>
   <div class="ts-bar" id="tsBar">Connecting to Supabase...</div>
+
+  <!-- ═══ APP SECURITY SETTINGS ═══ -->
+  <div class="sec-label" style="margin-top:14px;">🔒 APP SECURITY SETTINGS</div>
+  <div class="stat-box" style="margin-bottom:18px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#f0f0fa;margin-bottom:5px;">Multi-Factor Authentication (MFA)</div>
+        <div style="font-size:11px;color:#8888aa;line-height:1.6;">Requires TOTP verification after password login.<br>Disable during development — re-enable before public launch.</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
+        <div id="mfaStatusBadge" style="font-family:'Courier New',monospace;font-size:11px;font-weight:700;padding:5px 14px;border-radius:12px;background:rgba(85,85,112,.2);color:#8888aa;border:1px solid #2e2e3e;">Loading…</div>
+        <button id="mfaToggleBtn" onclick="toggleMfaSetting()" style="background:#555570;color:#fff;border:none;padding:7px 20px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;opacity:.5;pointer-events:none;transition:all .2s;">…</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ═══ DAILY OPERATIONS DASHBOARD ═══ -->
   <div class="sec-label" style="margin-top:14px;">📋 DAILY OPERATIONS DASHBOARD</div>
@@ -288,6 +329,27 @@ tr:hover td{background:rgba(255,255,255,.015)}
       <div style="font-size:11px;color:#8888aa;font-family:'Courier New',monospace;line-height:2;" id="opsHealthDetail">
         Loading...
       </div>
+    </div>
+
+    <!-- Run-Stats KV Card -->
+    <div class="stat-box" id="opsRunStatsCard" style="border-left:3px solid #555570;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:13px;font-weight:700;color:#F59E0B;">📈 RUN-STATS KV</div>
+        <span id="opsRunStatsBadge" style="font-family:'Courier New',monospace;font-size:10px;padding:3px 8px;border-radius:10px;background:rgba(85,85,112,.2);color:#8888aa;">IDLE</span>
+      </div>
+      <div style="font-size:11px;color:#8888aa;font-family:'Courier New',monospace;line-height:2;" id="opsRunStatsDetail">
+        Pre-warms KV run-duration percentiles<br>
+        Cron: 10:00 UTC Tue–Sat (06:00 ET)
+      </div>
+      <div style="margin-top:10px;">
+        <button id="runStatsBtn" onclick="runRunStats()"
+          style="background:#0b1020;border:1px solid #F59E0B;color:#F59E0B;font-size:11px;
+            font-family:'Courier New',monospace;padding:5px 12px;border-radius:4px;
+            cursor:pointer;font-weight:700;width:100%;">
+          ▶ Run Now
+        </button>
+      </div>
+      <div id="runStatsStatus" style="font-size:10px;color:#9ab0c4;margin-top:6px;font-family:'Courier New',monospace;min-height:14px;"></div>
     </div>
   </div>
 
@@ -520,6 +582,12 @@ tr:hover td{background:rgba(255,255,255,.015)}
     </div>
   </div>
 
+  <!-- DAILY BATCH STOP LOG -->
+  <div class="sec-label" style="margin-top:18px;">📋 DAILY BATCH STOP LOG</div>
+  <div id="batchStopLog" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px;margin-bottom:18px;">
+    <div style="color:#555570;font-size:12px;padding:12px 0;font-family:'Courier New',monospace;">Loading stop log…</div>
+  </div>
+
   <!-- OPTIONS IV CACHE MONITOR -->
   <div class="sec-label" style="margin-top:18px;">⚡ OPTIONS IV CACHE</div>
   <!-- IV-Batch Progress -->
@@ -626,11 +694,11 @@ const INDS=['rsi','macd_h','ema9','ema20','ema50','sma50','sma200'];
 const INDS_BARS=['adx14','stoch_k']; // computed from price bars, not Polygon indicator API
 const ILAB={'rsi':'RSI(14)','macd_h':'MACD','ema9':'EMA(9)','ema20':'EMA(20)','ema50':'EMA(50)','sma50':'SMA(50)','sma200':'SMA(200)'};
 const ILAB_BARS={'adx14':'ADX(14)','stoch_k':'Stoch %K'};
-const TOTAL=1481;
+let TOTAL=0; // set dynamically from ta_cache count after each refresh
 // Sectors loaded dynamically from ta_cache.sector column
 let SECS={};
 
-let rows=[],filtered=[],sec='all',pg=0,logs=[],cdSecs=30,cdTimer=null,liveTotal=1481;
+let rows=[],filtered=[],sec='all',pg=0,logs=[],cdSecs=30,cdTimer=null,liveTotal=0;
 
 function buildDynamicSectors(dataRows){
   SECS = {};
@@ -662,6 +730,8 @@ function rebuildFilterChips(){
 }
 
 const sb=p=>fetch(SUPA+p,{headers:H}).then(r=>r.ok?r.json():[]).catch(()=>[]);
+// Returns the exact row count via Content-Range header (no data fetched, limit=0)
+const sbCount=async p=>{try{const r=await fetch(SUPA+p+'&limit=0',{headers:{...H,'Prefer':'count=exact'}});const cr=r.headers.get('Content-Range');return(cr&&cr.includes('/'))?+cr.split('/')[1]:0;}catch{return 0;}};
 
 async function fetchBarsStats(){
   const SUPA_URL2='https://hkamukkkkpqhdpcradau.supabase.co';
@@ -837,6 +907,57 @@ async function runAllBatches(){
     log('IV error: '+e.message, 'e');
   }
   setTimeout(doRefresh, 3000);
+}
+
+// ── RUN-STATS KV PRE-WARMER ───────────────────────────────────────
+async function runRunStats(){
+  const btn    = document.getElementById('runStatsBtn');
+  const badge  = document.getElementById('opsRunStatsBadge');
+  const detail = document.getElementById('opsRunStatsDetail');
+  const status = document.getElementById('runStatsStatus');
+  const card   = document.getElementById('opsRunStatsCard');
+
+  if(btn) { btn.disabled = true; btn.textContent = '⏳ Running…'; }
+  if(badge) { badge.textContent = 'RUNNING'; badge.style.background = 'rgba(245,158,11,.15)'; badge.style.color = '#F59E0B'; }
+  if(status) status.textContent = 'Calling compute-run-stats…';
+  log('Run-Stats KV: starting…', 'i');
+
+  try {
+    const t0 = Date.now();
+    const r = await fetch(SUPA + '/functions/v1/compute-run-stats', {
+      method: 'POST',
+      headers: { ...H, 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(150000)   // 2.5 min hard limit
+    });
+    const d = await r.json();
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+
+    if(d.ok) {
+      if(badge) { badge.textContent = 'OK'; badge.style.background = 'rgba(0,229,168,.12)'; badge.style.color = '#00e5a8'; }
+      if(card)  card.style.borderLeftColor = '#00e5a8';
+      if(detail) detail.innerHTML =
+        `Tickers found: <b style="color:#f0f0fa">${d.tickers}</b><br>` +
+        `Succeeded: <b style="color:#00e5a8">${d.succeeded}</b> &nbsp;` +
+        `Failed: <b style="color:${d.failed>0?'#f85149':'#555570'}">${d.failed}</b><br>` +
+        `Elapsed: <b style="color:#f0f0fa">${d.elapsed_ms != null ? (d.elapsed_ms/1000).toFixed(1) : elapsed}s</b>`;
+      if(status) status.textContent = '';
+      log(`Run-Stats KV: ${d.succeeded}/${d.tickers} OK in ${elapsed}s`, 'ok');
+
+      if(d.errors && d.errors.length) {
+        log('Run-Stats errors: ' + d.errors.map(e=>e.ticker+':'+e.error).join(', '), 'w');
+      }
+    } else {
+      throw new Error(d.error || `HTTP ${r.status}`);
+    }
+  } catch(e) {
+    if(badge) { badge.textContent = 'ERR'; badge.style.background = 'rgba(248,81,73,.12)'; badge.style.color = '#f85149'; }
+    if(card)  card.style.borderLeftColor = '#f85149';
+    if(status) status.textContent = '✗ ' + e.message;
+    log('Run-Stats KV error: ' + e.message, 'e');
+  } finally {
+    if(btn) { btn.disabled = false; btn.textContent = '▶ Run Now'; }
+  }
 }
 
 // ── CRON PAUSE/RESUME ─────────────────────────────────────────────
@@ -1723,10 +1844,14 @@ async function doRefresh(){
     ]);
     const activeDate=(allStates&&allStates[0]?.trading_date)||new Date().toISOString().slice(0,10);
 
-    // Phase 2: query ta_cache filtered by date at API level
+    // Fetch exact universe count for activeDate first (no data, just the count header)
+    const exactCount = await sbCount('/rest/v1/ta_cache?select=ticker&trading_date=eq.'+activeDate);
+    if(exactCount>0){ TOTAL=exactCount; liveTotal=exactCount; }
+
+    // Phase 2: query ta_cache filtered by date at API level (limit=7000 covers 5k+ universe)
     const [cacheRows,...indArrs]=await Promise.all([
-      sb('/rest/v1/ta_cache?select=ticker,rsi,macd_h,ema9,ema20,ema50,sma50,sma200,price,atr14,boll_pos,mom5,trading_date,sector&trading_date=eq.'+activeDate+'&order=ticker&limit=2000'),
-      ...INDS.map(ind=>sb('/rest/v1/ta_cache?select=ticker,trading_date&trading_date=eq.'+activeDate+'&'+ind+'=not.is.null&limit=2000'))
+      sb('/rest/v1/ta_cache?select=ticker,rsi,macd_h,ema9,ema20,ema50,sma50,sma200,price,atr14,boll_pos,mom5,trading_date,sector&trading_date=eq.'+activeDate+'&order=ticker&limit=7000'),
+      ...INDS.map(ind=>sb('/rest/v1/ta_cache?select=ticker,trading_date&trading_date=eq.'+activeDate+'&'+ind+'=not.is.null&limit=7000'))
     ]);
     rows=(cacheRows||[]).filter(r=>r.trading_date===activeDate);
     buildDynamicSectors(rows);
@@ -1823,7 +1948,7 @@ function renderIndGrid(counts){
     const d=n>=liveTotal,a=n>0&&n<liveTotal;
     return `<div class="ic ${d?'done':a?'active':''}">
       <div class="ic-name">${ILAB[ind]}</div>
-      <div class="ic-count ${d?'d':a?'a':'p'}">${n}/${TOTAL}</div>
+      <div class="ic-count ${d?'d':a?'a':'p'}">${n}/${liveTotal}</div>
       <div class="ic-tag ${d?'d':a?'a':'p'}">${d?'DONE ✓':a?pct+'%':'QUEUED'}</div>
       <div class="mini-bar"><div class="mini-fill ${d?'d':a?'a':''}" style="width:${pct}%"></div></div>
     </div>`;
@@ -1857,7 +1982,7 @@ function renderDB(dateData,states,runs){
           return `<div class="ind-cell ${full?'cfull':none?'':'cpart'}">
             <div class="ind-cname">${ILAB[ind]}</div>
             <div class="ind-cn ${full?'full':none?'zero':'part'}">${n}</div>
-            <div class="ind-csub ${full?'full':none?'zero':'part'}">/ ${TOTAL}</div>
+            <div class="ind-csub ${full?'full':none?'zero':'part'}">/ ${liveTotal}</div>
           </div>`;
         }).join('')}
       </div>
@@ -2578,6 +2703,166 @@ window.addEventListener('DOMContentLoaded', function(){ bmLoadIntoForm(); });
 </div>
 </div><!-- close panelUsers -->
 
+<!-- ═══ PRICING MANAGEMENT ═══ -->
+<div id="panelPricing" style="display:none;">
+<div class="wrap" style="padding-top:20px;">
+  <div class="sec-label">💰 SUBSCRIPTION PRICING</div>
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+    <span style="font-size:11px;color:#8888aa;">Edit prices below (excl. VAT). Changes take effect immediately for new checkouts.</span>
+    <button onclick="loadPricing()" class="btn-ref" style="font-size:11px;padding:5px 12px;margin-left:auto;">↻ Refresh</button>
+  </div>
+  <div id="pricingTable" style="font-family:'Courier New',monospace;font-size:12px;color:#8888aa;overflow-x:auto;">
+    Loading pricing...
+  </div>
+</div>
+</div>
+
+<!-- ═══ PAYMENT TRANSACTIONS ═══ -->
+<div id="panelTransactions" style="display:none;">
+<div class="wrap" style="padding-top:20px;">
+  <div class="sec-label">🧾 PAYMENT TRANSACTIONS</div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+    <input id="txnUserFilter" placeholder="Filter by user email or ID…" style="flex:1;min-width:200px;background:#12121e;border:1px solid #2a2a3a;color:#e0e0f0;padding:5px 10px;border-radius:4px;font-size:11px;font-family:'Courier New',monospace;" oninput="renderTransactionsTable()">
+    <select id="txnStatusFilter" onchange="renderTransactionsTable()" style="background:#12121e;border:1px solid #2a2a3a;color:#e0e0f0;padding:5px 8px;border-radius:4px;font-size:11px;font-family:'Courier New',monospace;">
+      <option value="all">All statuses</option>
+      <option value="successful">Successful</option>
+      <option value="failed">Failed</option>
+      <option value="pending">Pending</option>
+    </select>
+    <button onclick="loadTransactions()" class="btn-ref" style="font-size:11px;padding:5px 12px;">↻ Refresh</button>
+  </div>
+  <div id="transactionsTable" style="font-family:'Courier New',monospace;font-size:12px;color:#8888aa;overflow-x:auto;">
+    Loading transactions...
+  </div>
+</div>
+</div>
+
+<!-- ═══ EXCHANGE RATES ═══ -->
+<div id="panelExchangeRates" style="display:none;">
+<div class="wrap" style="padding-top:20px;">
+  <div class="sec-label">🌐 CURRENCY EXCHANGE RATES</div>
+  <div style="margin-bottom:14px;font-size:11px;color:#8888aa;">Base currency: USD. All prices are stored in USD and converted at checkout using these rates.</div>
+  <div id="exchangeRatesTable" style="font-family:'Courier New',monospace;font-size:12px;color:#8888aa;overflow-x:auto;">
+    Loading rates...
+  </div>
+</div>
+</div>
+
+<!-- ═══ RESEARCH IMAGES ═══ -->
+<div id="panelResearch" style="display:none;">
+<div id="researchSection" style="padding:20px">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+    <h3 style="color:#e2e8f0;font-size:16px;font-weight:700;margin:0">Research Report Images</h3>
+    <div style="display:flex;align-items:center;gap:8px">
+      <label style="font-size:12px;color:#94a3b8">Date:</label>
+      <input type="date" id="ri-date" style="background:#0a0f1e;border:1px solid #2a3a5c;color:#e2e8f0;padding:4px 8px;border-radius:4px;font-size:12px">
+    </div>
+    <button onclick="loadResearchImagePanel()" style="padding:5px 14px;border-radius:4px;border:1px solid #2a3a5c;background:rgba(255,255,255,.06);color:#94a3b8;font-size:11px;cursor:pointer">↺ Refresh</button>
+  </div>
+
+  <div style="font-size:11px;color:#64748b;margin-bottom:16px;padding:10px 14px;background:rgba(255,255,255,.03);border-radius:6px;border-left:3px solid #334155">
+    Images are generated once via Leonardo AI and stored permanently in Supabase Storage.
+    Click <b style="color:#e2e8f0">Generate</b> to create 4 images for a report. This takes 20–60 seconds.
+    <br>You will need to run this SQL first if images columns don't exist:<br>
+    <code style="color:#7dd3fc;font-size:10px">ALTER TABLE research_sector_reports ADD COLUMN IF NOT EXISTS images JSONB DEFAULT '[]'::jsonb;<br>
+    ALTER TABLE research_stock_reports ADD COLUMN IF NOT EXISTS images JSONB DEFAULT '[]'::jsonb;</code>
+  </div>
+
+  <!-- Macro -->
+  <div class="ri-section">
+    <div class="ri-section-hd">📊 Market Macro Brief</div>
+    <div id="ri-macro-row" class="ri-report-row">
+      <span class="ri-report-title" id="ri-macro-title">Loading…</span>
+      <span class="ri-img-status" id="ri-macro-status">—</span>
+      <button class="ri-gen-btn" id="ri-macro-btn" onclick="riGenerate('macro')" disabled>Generate Images</button>
+    </div>
+    <div class="ri-thumbs" id="ri-macro-thumbs"></div>
+  </div>
+
+  <!-- Sectors -->
+  <div class="ri-section">
+    <div class="ri-section-hd">🗺️ Sector Reports</div>
+    <div id="ri-sectors-rows">Loading…</div>
+  </div>
+
+  <!-- Stocks -->
+  <div class="ri-section">
+    <div class="ri-section-hd">📈 Stock Reports</div>
+    <div id="ri-stocks-rows">Loading…</div>
+  </div>
+</div>
+</div><!-- close panelResearch -->
+
+<div id="panelVizardis" style="display:none;">
+  <iframe id="vizardisFrame" src="/vizardis-monitor.html"
+    style="width:100%;height:calc(100vh - 96px);border:none;display:block;"
+    allowfullscreen></iframe>
+</div><!-- close panelVizardis -->
+
+<!-- ═══ VIZARDIS PIPELINE TAB ══════════════════════════════════════════════ -->
+<div id="panelVizPipeline" style="display:none;padding:24px;">
+
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+    <div>
+      <div style="font-size:16px;font-weight:700;color:#f0f0fa;letter-spacing:.5px;">📈 Vizardis Pipeline Status</div>
+      <div style="font-size:11px;color:#8888aa;margin-top:2px;">Per-ticker progress through obs → states → contexts → queue → backtest</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <span id="vpLastRefresh" style="font-size:10px;color:#555570;">—</span>
+      <button onclick="loadVizardisPipeline()" style="font-family:'Courier New',monospace;font-size:11px;background:#1e1e2e;color:#8888aa;border:1px solid #2a2a3e;padding:5px 12px;cursor:pointer;border-radius:3px;">⟳ Refresh</button>
+      <button id="vpOrcBtn" onclick="runVizardisOrchestrator(false)" style="font-family:'Courier New',monospace;font-size:11px;background:#1a2a1a;color:#00e5a8;border:1px solid #00e5a8;padding:5px 14px;cursor:pointer;border-radius:3px;font-weight:700;">▶ Run Orchestrator</button>
+      <button onclick="runVizardisOrchestrator(true)" style="font-family:'Courier New',monospace;font-size:11px;background:#1e1e2e;color:#ffaa00;border:1px solid #55553a;padding:5px 12px;cursor:pointer;border-radius:3px;">👁 Dry Run</button>
+    </div>
+  </div>
+
+  <!-- Phase legend -->
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+    <span style="font-size:10px;font-family:'Courier New',monospace;">Phases:</span>
+    <span class="vp-badge vp-obs_incomplete">obs_incomplete</span>
+    <span class="vp-badge vp-states_pending">states_pending</span>
+    <span class="vp-badge vp-contexts_pending">contexts_pending</span>
+    <span class="vp-badge vp-queue_not_seeded">queue_not_seeded</span>
+    <span class="vp-badge vp-backtesting">backtesting</span>
+    <span class="vp-badge vp-complete">complete</span>
+    <span class="vp-badge vp-etf_ready">etf_ready</span>
+  </div>
+
+  <!-- Status table -->
+  <div id="vpTableWrap" style="overflow-x:auto;">
+    <table id="vpTable" style="width:100%;border-collapse:collapse;font-family:'Courier New',monospace;font-size:11px;">
+      <thead>
+        <tr style="border-bottom:1px solid #2a2a3e;color:#555570;text-align:right;">
+          <th style="text-align:left;padding:6px 10px;">Ticker</th>
+          <th style="text-align:left;padding:6px 8px;">Type</th>
+          <th style="padding:6px 8px;">Obs</th>
+          <th style="padding:6px 8px;">Min Date</th>
+          <th style="padding:6px 8px;">Max Date</th>
+          <th style="padding:6px 8px;">States</th>
+          <th style="padding:6px 8px;">Contexts</th>
+          <th style="padding:6px 8px;">Q-Pend</th>
+          <th style="padding:6px 8px;">Q-Run</th>
+          <th style="padding:6px 8px;">Q-Done</th>
+          <th style="padding:6px 8px;">Heuristics</th>
+          <th style="padding:6px 8px;">Unk%</th>
+          <th style="text-align:left;padding:6px 10px;">Phase</th>
+        </tr>
+      </thead>
+      <tbody id="vpTableBody">
+        <tr><td colspan="13" style="text-align:center;padding:30px;color:#555570;">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Orchestrator output -->
+  <div id="vpOrcOutput" style="display:none;margin-top:20px;background:#0a0a14;border:1px solid #2a2a3e;padding:14px;border-radius:4px;">
+    <div style="font-size:11px;font-weight:700;color:#e5792a;margin-bottom:8px;">Orchestrator Output</div>
+    <pre id="vpOrcPre" style="font-family:'Courier New',monospace;font-size:10px;color:#c0c0d8;margin:0;white-space:pre-wrap;word-break:break-all;"></pre>
+  </div>
+
+  <!-- Summary row -->
+  <div id="vpSummary" style="display:none;margin-top:16px;display:flex;gap:24px;flex-wrap:wrap;"></div>
+</div><!-- close panelVizPipeline -->
+
 </div><!-- close adminMain -->
 
 <script>
@@ -2598,12 +2883,30 @@ try {
   }
 } catch(e) { console.error('Supabase init error:', e); }
 
+// Handle auth state changes — catches failed token refresh (stale session)
+if (_sbAdmin) {
+  _sbAdmin.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' || (event === 'TOKEN_REFRESHED' && !session)) {
+      // Stale refresh token — clear storage and show login form cleanly
+      try { localStorage.removeItem('sb-hkamukkkkpqhdpcradau-auth-token'); } catch(e) {}
+      const adminContent = document.getElementById('adminContent');
+      const loginBox     = document.getElementById('loginBox');
+      if (adminContent) adminContent.style.display = 'none';
+      if (loginBox)     loginBox.style.display      = 'block';
+    }
+  });
+}
+
 // Check existing session on load
 (async function(){
   if(!_sbAdmin) return;
   try {
     const { data, error } = await _sbAdmin.auth.getSession();
-    console.log('Session check:', data?.session ? 'found' : 'none', error?.message||'');
+    if (error?.message?.includes('Refresh Token Not Found') || error?.status === 400) {
+      // Stale token — clear it and show login form
+      try { localStorage.removeItem('sb-hkamukkkkpqhdpcradau-auth-token'); } catch(e) {}
+      return; // login form is already visible by default
+    }
     if(data?.session?.user) await checkAdminAndShow(data.session.user);
   } catch(e) { console.error('Session check error:', e); }
 })();
@@ -2664,6 +2967,7 @@ async function checkAdminAndShow(user){
     if(currentLevel === 'aal2'){
       // Already verified MFA in this session → grant access
       _adminSession = user;
+      if (window.SVTier) SVTier.stGuard(_sbAdmin);
       _showMonitorMain(user);
       return;
     }
@@ -2692,7 +2996,181 @@ function _showMonitorMain(user){
   document.getElementById('adminMain').style.display = 'block';
   document.getElementById('adminUserLabel').textContent = '🔑 ' + user.email;
   loadUsers();
+  loadMfaSetting();
+  loadMaintenanceState();
   startBatchConfigPoll();
+  loadBatchStopLog();
+
+  // ── Guided hints ──────────────────────────────────────────────────────────
+  if (window.HintEngine) {
+    HintEngine.defineFlows('monitor', {
+      main: [
+        {
+          target: '#tabBatch',
+          msg: 'Batch Monitor shows the status of your nightly data pipeline — TA cache, IV cache, and batch job progress.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+        {
+          target: '#invokeBtn',
+          msg: 'Use Auto-Run to trigger the batch pipeline manually. Run Once fires a single iteration; Auto-Run loops until complete.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+        {
+          target: '#opsTaCard',
+          msg: 'TA Coverage shows today\'s technical-analysis cache completeness — what percentage of tickers have fresh indicator data.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+        {
+          target: '#opsIvCard',
+          msg: 'IV Coverage shows options implied-volatility cache completeness for the current trading session.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+        {
+          target: '#tabUsers',
+          msg: 'The Users tab lets you manage subscribers — change tiers, force sign-outs, and toggle admin access.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+      ],
+    });
+    HintEngine.setDefaultFlow('main');
+    HintEngine.mountFloatToggle();
+
+    if (HintEngine.isEnabled()) {
+      var _SEEN = 'sv_monitor_hint_seen';
+      if (!localStorage.getItem(_SEEN)) {
+        localStorage.setItem(_SEEN, '1');
+        setTimeout(function() { HintEngine.start(); }, 1000);
+      }
+    }
+  }
+}
+
+// ── DAILY BATCH STOP LOG ─────────────────────────────────────────────────────
+async function loadBatchStopLog() {
+  const el = document.getElementById('batchStopLog');
+  if (!el) return;
+
+  // Last trading date (skip weekends)
+  function lastTradingDateLocal() {
+    const d = new Date();
+    // Use ET time
+    const et = new Date(d.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const day = et.getDay();
+    if (day === 0) et.setDate(et.getDate() - 2);
+    else if (day === 6) et.setDate(et.getDate() - 1);
+    return et.toISOString().slice(0, 10);
+  }
+
+  const today = lastTradingDateLocal();
+
+  // Fetch today's events for both batches
+  let rows = [];
+  try {
+    const r = await fetch(
+      SUPA + '/rest/v1/batch_event_log?trading_date=eq.' + today +
+      '&order=created_at.asc&limit=200',
+      { headers: H }
+    );
+    rows = r.ok ? await r.json() : [];
+  } catch(e) {
+    el.innerHTML = '<div style="color:#f85149;font-size:12px;padding:8px 0;font-family:\'Courier New\',monospace;">Error loading stop log</div>';
+    return;
+  }
+
+  const BATCHES = ['ta-batch', 'iv-batch'];
+  const COLOR   = { 'ta-batch': '#3fb950', 'iv-batch': '#58a6ff' };
+  const EVENT_STYLE = {
+    complete: { bg: 'rgba(63,185,80,.12)',  border: '#3fb950', badge: '✓ COMPLETE', color: '#3fb950' },
+    partial:  { bg: 'rgba(227,179,65,.10)', border: '#e3b341', badge: '⏸ PARTIAL',  color: '#e3b341' },
+    waiting:  { bg: 'rgba(88,166,255,.10)', border: '#58a6ff', badge: '⏳ WAITING',  color: '#58a6ff' },
+    error:    { bg: 'rgba(248,81,73,.10)',   border: '#f85149', badge: '✗ ERROR',    color: '#f85149' },
+    skipped:  { bg: 'rgba(130,80,255,.10)', border: '#8250df', badge: '⊘ SKIPPED',  color: '#8250df' },
+    reset:    { bg: 'rgba(248,81,73,.10)',   border: '#f85149', badge: '🔄 RESET',   color: '#f85149' },
+  };
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    const et = new Date(d.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    return et.toTimeString().slice(0,8) + ' ET';
+  }
+
+  const cards = BATCHES.map(batchName => {
+    const events = rows.filter(r => r.batch_name === batchName);
+    const accent = COLOR[batchName] || '#9ab0c4';
+
+    if (!events.length) {
+      // No events for today → BA (Batch Active / not yet stopped)
+      return `
+        <div style="background:#111118;border:1px solid ${accent}33;border-left:3px solid ${accent};
+          border-radius:10px;padding:14px 18px;">
+          <div style="font-family:'Courier New',monospace;font-size:10px;font-weight:700;
+            letter-spacing:1.5px;color:${accent};margin-bottom:8px;">${batchName.toUpperCase()}</div>
+          <div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;
+            border-radius:6px;background:rgba(88,166,255,.08);border:1px solid #58a6ff55;
+            font-family:'Courier New',monospace;font-size:11px;font-weight:700;color:#58a6ff;margin-bottom:8px;">
+            <span style="width:7px;height:7px;border-radius:50%;background:#58a6ff;
+              display:inline-block;animation:svh-pulse 1.5s infinite;"></span>
+            NA — NOT APPLICABLE
+          </div>
+          <div style="font-size:11px;color:#555570;font-family:'Courier New',monospace;">
+            No terminal event recorded for ${today}. NA — not applicable for this trading session yet.
+          </div>
+        </div>`;
+    }
+
+    // Show all events as a timeline
+    const lastEvent = events[events.length - 1];
+    const es = EVENT_STYLE[lastEvent.event_type] || EVENT_STYLE.skipped;
+
+    const timeline = events.map((ev, i) => {
+      const evStyle = EVENT_STYLE[ev.event_type] || EVENT_STYLE.skipped;
+      const det = ev.details || {};
+      const detStr = Object.keys(det).length
+        ? Object.entries(det).map(([k,v]) => `${k}: ${v}`).join(' · ')
+        : '';
+      return `<div style="display:flex;gap:8px;align-items:flex-start;
+        padding:4px 0;${i < events.length-1 ? 'border-bottom:1px solid #1e1e2e;' : ''}">
+          <span style="font-family:'Courier New',monospace;font-size:10px;font-weight:700;
+            color:${evStyle.color};white-space:nowrap;padding-top:1px;">${evStyle.badge}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:11px;color:#cdd9e5;font-family:'Courier New',monospace;line-height:1.4;">
+              ${ev.reason}
+            </div>
+            <div style="font-size:10px;color:#555570;font-family:'Courier New',monospace;margin-top:2px;">
+              ${fmtTime(ev.created_at)} · by ${ev.triggered_by}${detStr ? ' · ' + detStr : ''}
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div style="background:#111118;border:1px solid ${es.border}55;border-left:3px solid ${es.border};
+        border-radius:10px;padding:14px 18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <div style="font-family:'Courier New',monospace;font-size:10px;font-weight:700;
+            letter-spacing:1.5px;color:${accent};">${batchName.toUpperCase()}</div>
+          <div style="font-family:'Courier New',monospace;font-size:10px;font-weight:700;
+            color:${es.color};background:${es.bg};border:1px solid ${es.border}66;
+            padding:2px 8px;border-radius:4px;">${es.badge}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0;">${timeline}</div>
+      </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div style="grid-column:1/-1;font-family:'Courier New',monospace;font-size:10px;
+      color:#555570;margin-bottom:6px;">Trading date: ${today}
+      <button onclick="loadBatchStopLog()" style="margin-left:10px;background:transparent;
+        border:1px solid #2a2a4a;border-radius:4px;color:#8888aa;font-size:10px;
+        padding:1px 8px;cursor:pointer;font-family:'Courier New',monospace;">↻ refresh</button>
+    </div>
+    ${cards}`;
 }
 
 // Hide all gate panels then show one
@@ -2977,6 +3455,63 @@ async function mfaCancel(){
   _showGatePanel('mfaLoginPanel');
 }
 
+// ─── MAINTENANCE MODE TOGGLE ────────────────────────────────────────────────
+let _maintMode = false;
+
+async function loadMaintenanceState() {
+  try {
+    const { data } = await _sbAdmin.from('app_config')
+      .select('value').eq('key', 'maintenance_mode').single();
+    _maintMode = data?.value === 'true';
+    _updateMaintBtn();
+  } catch(e) { console.warn('Could not read maintenance state:', e.message); }
+}
+
+function _updateMaintBtn() {
+  const btn = document.getElementById('maintBtn');
+  if (!btn) return;
+  if (_maintMode) {
+    btn.innerHTML = '🔧 Maintenance: ON';
+    btn.style.background   = 'rgba(245,158,11,.15)';
+    btn.style.borderColor  = '#F59E0B';
+    btn.style.color        = '#F59E0B';
+  } else {
+    btn.innerHTML = '🔧 Maintenance: OFF';
+    btn.style.background   = 'transparent';
+    btn.style.borderColor  = '#555570';
+    btn.style.color        = '#8888aa';
+  }
+}
+
+async function toggleMaintenance() {
+  const newMode = !_maintMode;
+  const label   = newMode ? 'ON' : 'OFF';
+  const msg     = newMode
+    ? 'Enable maintenance mode?\n\nAll active users will immediately see a downtime overlay until you turn this off.'
+    : 'Disable maintenance mode?\n\nActive users will be returned to the dashboard.';
+  if (!confirm(msg)) return;
+  const btn = document.getElementById('maintBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '⏳ …'; }
+  try {
+    const { data: { session: adminSess } } = await _sbAdmin.auth.getSession();
+    const adminJwt = adminSess?.access_token || '';
+    const res = await fetch('/api/admin/maintenance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminJwt },
+      body: JSON.stringify({ enabled: newMode }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Request failed');
+    _maintMode = newMode;
+    _updateMaintBtn();
+  } catch(e) {
+    alert('Error toggling maintenance: ' + e.message);
+    _updateMaintBtn(); // restore button
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function adminSignOut(){
   stopBatchConfigPoll();
   await _sbAdmin.auth.signOut();
@@ -2993,25 +3528,51 @@ async function adminSignOut(){
 }
 
 function switchAdminTab(tab){
-  document.getElementById('panelBatch').style.display = tab==='batch'?'block':'none';
-  document.getElementById('panelUsers').style.display = tab==='users'?'block':'none';
-  document.getElementById('tabBatch').classList.toggle('active', tab==='batch');
-  document.getElementById('tabUsers').classList.toggle('active', tab==='users');
+  const all = ['batch','users','research','vizardis','vizpipeline','pricing','transactions','exchange-rates'];
+  all.forEach(t => {
+    const panelId = { 'exchange-rates': 'panelExchangeRates', 'vizpipeline': 'panelVizPipeline',
+      batch: 'panelBatch', users: 'panelUsers', research: 'panelResearch',
+      vizardis: 'panelVizardis', pricing: 'panelPricing', transactions: 'panelTransactions' }[t];
+    const tabId = { 'exchange-rates': 'tabExchangeRates', 'vizpipeline': 'tabVizPipeline',
+      batch: 'tabBatch', users: 'tabUsers', research: 'tabResearch',
+      vizardis: 'tabVizardis', pricing: 'tabPricing', transactions: 'tabTransactions' }[t];
+    if(panelId) document.getElementById(panelId).style.display = t===tab ? 'block' : 'none';
+    if(tabId) document.getElementById(tabId).classList.toggle('active', t===tab);
+  });
   if(tab==='users') loadUsers();
+  if(tab==='research') loadResearchImagePanel();
+  if(tab==='vizpipeline') loadVizardisPipeline();
+  if(tab==='pricing') loadPricing();
+  if(tab==='transactions') loadTransactions();
+  if(tab==='exchange-rates') loadExchangeRates();
 }
 
 // ═══ USER MANAGEMENT ═══
-let _allUsers = [];  // cache for client-side filtering
+let _allUsers   = [];  // cache for client-side filtering
+let _sessionMap = {};  // email → latest Login session_id from activity_log
 
 async function loadUsers(){
   const el = document.getElementById('usersTable');
   el.innerHTML = '<div style="text-align:center;padding:20px;"><span class="login-spin" style="font-size:20px;">⏳</span><br><span style="color:#8888aa;font-size:11px;margin-top:8px;display:block;">Loading users...</span></div>';
   try{
     const { data:users, error } = await _sbAdmin.from('user_profiles')
-      .select('id,email,display_name,tier_id,is_admin,add_ons,last_seen_at,force_signout_at,created_at,subscription_status')
+      .select('id,email,display_name,tier_id,is_admin,add_ons,last_seen_at,force_signout_at,created_at,subscription_status,tier_expires_at,subscription_start_date,auto_renew,cancelled_at,pending_tier_id,pending_duration_months,device_token,device_info,device_changed_at')
       .order('created_at', {ascending:false});
     if(error) throw error;
     if(!users?.length){ el.innerHTML = 'No users found.'; return; }
+
+    // Fetch latest Login session_id per user from activity_log
+    try{
+      const { data:sessions } = await _sbAdmin
+        .from('activity_log')
+        .select('username,session_id,created_at')
+        .eq('function','Login')
+        .order('created_at',{ascending:false});
+      _sessionMap = {};
+      for(const s of sessions||[]){
+        if(s.username && !_sessionMap[s.username]) _sessionMap[s.username] = s.session_id||'—';
+      }
+    }catch(e){ _sessionMap={}; }
 
     _allUsers = users;
 
@@ -3062,7 +3623,8 @@ function renderUsersTable(){
   }
 
   let html = '<table style="width:100%;"><tr style="border-bottom:1px solid #1e1e2e;">'
-    +'<th>EMAIL</th><th>NAME</th><th>TIER</th><th>ADMIN</th><th>LAST SEEN</th><th>JOINED</th><th style="min-width:230px;">ACTIONS</th></tr>';
+    +'<th>EMAIL</th><th>NAME</th><th>TIER</th><th>SUBSCRIPTION</th><th>ADMIN</th><th>LAST SEEN</th><th>JOINED</th>'
+    +'<th style="min-width:120px;">SESSION ID</th><th style="min-width:130px;">ACTIVE SESSION</th><th style="min-width:260px;">ACTIONS</th></tr>';
 
   users.forEach(u=>{
     const tier = u.tier_id || 'free';
@@ -3078,8 +3640,52 @@ function renderUsersTable(){
       : '<span style="color:#5c6c80;">—</span>';
     const adminBtnLabel = u.is_admin ? 'Revoke Admin' : 'Make Admin';
     const adminBtnColor = u.is_admin ? '255,159,28' : '74,140,255';
+    const sid = (u.email && _sessionMap[u.email]) || '—';
+    const sidDisplay = sid !== '—' ? sid.slice(0,14)+'…' : '—';
+    const flAlready = !!(u.force_signout_at);
+    const flBtnStyle = flAlready
+      ? 'background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);color:#22c55e;padding:3px 8px;border-radius:4px;font-size:10px;font-family:\'Courier New\',monospace;font-weight:700;cursor:default;'
+      : 'background:rgba(255,51,85,.1);border:1px solid rgba(255,51,85,.2);color:#ff3355;padding:3px 8px;border-radius:4px;font-size:10px;cursor:pointer;font-family:\'Courier New\',monospace;font-weight:700;';
 
-    html += `<tr>
+    // Subscription status cell
+    const isCancelled = !!u.cancelled_at;
+    const fmtD = d => d ? new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'}) : '—';
+    let subsHtml = '';
+    if (tier === 'free' || !u.tier_expires_at) {
+      subsHtml = '<span style="color:#5c6c80;font-size:10px;">—</span>';
+    } else {
+      const expMs = u.tier_expires_at ? new Date(u.tier_expires_at) - Date.now() : null;
+      const daysLeft = expMs !== null ? Math.ceil(expMs / 86400000) : null;
+      const expColor = isCancelled ? '#fca5a5' : daysLeft !== null && daysLeft <= 7 ? '#fbbf24' : '#22c55e';
+      subsHtml = `<div style="font-size:9px;line-height:1.7;">
+        <div>${isCancelled ? '<span style="color:#fca5a5;font-weight:700;">CANCELLED</span>' : daysLeft !== null && daysLeft <= 7 ? `<span style="color:#fbbf24;font-weight:700;">EXPIRING ${daysLeft}d</span>` : '<span style="color:#22c55e;font-weight:700;">ACTIVE</span>'}</div>
+        <div style="color:#5c6c80;">Exp: <span style="color:${expColor};">${fmtD(u.tier_expires_at)}</span></div>
+        <div style="color:#5c6c80;">AR: <span style="color:#8888aa;">${u.auto_renew ? '✓' : '✗'}</span></div>
+      </div>`;
+    }
+
+    // Reactivate button (only for cancelled users)
+    const reactivateBtn = isCancelled
+      ? `<button onclick="adminReactivateUser('${u.id}','${esc(u.email||'')}');" title="Reactivate subscription"
+          style="background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);color:#22c55e;padding:3px 8px;border-radius:4px;font-size:10px;cursor:pointer;font-family:'Courier New',monospace;font-weight:700;">
+          Reactivate
+         </button>`
+      : '';
+
+    // Active session cell
+    const hasSession = !!u.device_token;
+    const di = u.device_info || {};
+    const sessionChangedAgo = u.device_changed_at ? timeAgo(new Date(u.device_changed_at)) : null;
+    const sessionHtml = hasSession
+      ? `<div style="font-size:9px;line-height:1.8;">
+          <div><span style="display:inline-block;width:7px;height:7px;background:#22c55e;border-radius:50%;margin-right:4px;"></span><span style="color:#22c55e;font-weight:700;">ACTIVE</span></div>
+          <div style="color:#8888aa;">${esc(di.browser||'?')} / ${esc(di.os||'?')}</div>
+          ${di.country?`<div style="color:#5c7a99;">${esc(di.country)}</div>`:''}
+          ${sessionChangedAgo?`<div style="color:#4a5568;">Since ${sessionChangedAgo}</div>`:''}
+        </div>`
+      : `<span style="color:#4a5568;font-size:9px;">● No session</span>`;
+
+    html += `<tr${isCancelled ? ' style="background:rgba(239,68,68,0.04);"' : ''}>
       <td style="text-align:left;"><span class="tck">${esc(u.email||'—')}</span></td>
       <td style="text-align:left;color:#8888aa;">${esc(u.display_name||'—')}</td>
       <td>
@@ -3091,18 +3697,22 @@ function renderUsersTable(){
         </select>
         ${addons}
       </td>
+      <td>${subsHtml}</td>
       <td>${isAdminBadge}</td>
       <td style="color:#8888aa;">${lastSeen}</td>
       <td style="color:#8888aa;">${joined}</td>
-      <td style="display:flex;gap:4px;flex-wrap:wrap;">
+      <td style="color:#5c7a99;font-size:9px;font-family:'Courier New',monospace;" title="${esc(sid)}">${esc(sidDisplay)}</td>
+      <td>${sessionHtml}</td>
+      <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:flex-start;padding-top:6px;">
         <button onclick="toggleAdmin('${u.id}',${u.is_admin?'true':'false'},'${esc(u.email||'')}')" title="Toggle admin status"
           style="background:rgba(${adminBtnColor},.1);border:1px solid rgba(${adminBtnColor},.25);color:rgb(${adminBtnColor});padding:3px 8px;border-radius:4px;font-size:10px;cursor:pointer;font-family:'Courier New',monospace;font-weight:700;">
           ${adminBtnLabel}
         </button>
-        <button onclick="forceLogout('${u.id}','${esc(u.email||'')}')" title="Force sign out this user"
-          style="background:rgba(255,51,85,.1);border:1px solid rgba(255,51,85,.2);color:#ff3355;padding:3px 8px;border-radius:4px;font-size:10px;cursor:pointer;font-family:'Courier New',monospace;font-weight:700;">
-          Force Logout
+        <button id="flbtn-${u.id}" onclick="${flAlready?'':  `forceLogout('${u.id}','${esc(u.email||'')}','${esc(sid)}')`}" title="Force sign out this user"
+          ${flAlready?'disabled':''} style="${flBtnStyle}">
+          ${flAlready?'Logged Out':'Force Logout'}
         </button>
+        ${reactivateBtn}
       </td>
     </tr>`;
   });
@@ -3122,13 +3732,41 @@ function timeAgo(d){
   return Math.round(mins/1440)+'d ago';
 }
 
-async function forceLogout(userId, email){
-  if(!confirm('Force sign out '+email+' immediately?')) return;
+async function forceLogout(userId, email, sessionId){
+  if(!confirm('Force sign out '+email+'?\n\nThis takes effect immediately via Realtime — the user is redirected to the logout page within 1 second.')) return;
+  const btn = document.getElementById('flbtn-'+userId);
+  if(btn){ btn.textContent='⏳ …'; btn.disabled=true; }
   try{
-    await _sbAdmin.from('user_profiles').update({force_signout_at: new Date().toISOString()}).eq('id', userId);
-    alert(email + ' has been signed out (will take effect within 5 minutes on their device).');
-    loadUsers();
-  }catch(e){ alert('Error: '+e.message); }
+    // Get the admin's current JWT to authenticate the Worker request
+    const { data: { session: adminSession } } = await _sbAdmin.auth.getSession();
+    const adminJwt = adminSession?.access_token || '';
+    if (!adminJwt) throw new Error('Admin session expired — please reload and log in again');
+
+    // All business logic is in the Worker: validates admin JWT, clears device_token,
+    // sets force_signout_at, closes device_history row, writes audit log.
+    const r = await fetch('/api/admin/revoke-session', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminJwt },
+      body:    JSON.stringify({ user_id: userId }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Revoke failed');
+
+    // Update button inline — no full table reload needed
+    if(btn){
+      btn.textContent  = d.had_active_session ? '✓ Session Revoked' : '✓ No Active Session';
+      btn.disabled     = true;
+      btn.style.background = 'rgba(34,197,94,.1)';
+      btn.style.border     = '1px solid rgba(34,197,94,.2)';
+      btn.style.color      = '#22c55e';
+      btn.removeAttribute('onclick');
+    }
+    // Refresh the SESSION column for this user row without full reload
+    setTimeout(() => loadUsers(), 1500);
+  }catch(e){
+    alert('Error: '+e.message);
+    if(btn){ btn.textContent='Force Logout'; btn.disabled=false; }
+  }
 }
 
 // 3-state tier change (free/pro/premium)
@@ -3139,9 +3777,310 @@ async function changeTier(userId, newTier, email){
     return;
   }
   try{
-    await _sbAdmin.from('user_profiles').update({tier_id: newTier}).eq('id', userId);
+    const { data: { session: adminSess } } = await _sbAdmin.auth.getSession();
+    const adminJwt = adminSess?.access_token || '';
+    const res = await fetch('/api/admin/user-tier', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminJwt },
+      body: JSON.stringify({ user_id: userId, tier_id: newTier }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Request failed');
     loadUsers();
   }catch(e){ alert('Error: '+e.message); loadUsers(); }
+}
+
+// ── Admin reactivate cancelled user ────────────────────────────────────────
+async function adminReactivateUser(userId, email) {
+  if (!confirm('Reactivate subscription for ' + email + '?\n\nThis will clear the cancellation and re-enable auto-renew.')) return;
+  try {
+    const { data: { session: adminSess } } = await _sbAdmin.auth.getSession();
+    const adminJwt = adminSess?.access_token || '';
+    const res = await fetch('/api/admin/reactivate-user', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminJwt },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Request failed');
+    loadUsers();
+  } catch(e) { alert('Error: ' + e.message); }
+}
+
+// ─── PRICING MANAGEMENT ───────────────────────────────────────────────────────
+let _pricingData = [];
+
+async function loadPricing() {
+  const el = document.getElementById('pricingTable');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#8888aa;">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/subscription-pricing?' + Date.now()); // bust cache
+    // No dedicated GET yet — use direct Supabase read
+    const { data, error } = await _sbAdmin.from('subscription_tier_pricing')
+      .select('id,tier_id,duration_months,price_excl_vat,stripe_price_id,is_active,updated_at')
+      .order('tier_id').order('duration_months');
+    if (error) throw error;
+    _pricingData = data || [];
+    renderPricingTable();
+  } catch(e) {
+    el.innerHTML = '<div style="color:#ff3355;padding:14px;">Error: ' + e.message + '</div>';
+  }
+}
+
+function renderPricingTable() {
+  const el = document.getElementById('pricingTable');
+  if (!_pricingData.length) { el.innerHTML = 'No pricing data found.'; return; }
+
+  let html = `<table style="width:100%;">
+    <tr style="border-bottom:1px solid #1e1e2e;">
+      <th>TIER</th><th>DURATION</th><th>PRICE (excl VAT)</th><th>STRIPE PRICE ID</th><th>ACTIVE</th><th>LAST UPDATED</th><th style="min-width:180px;">ACTIONS</th>
+    </tr>`;
+
+  _pricingData.forEach(p => {
+    const tierColor = p.tier_id === 'premium' ? '#f5c15d' : '#00e5a8';
+    const updated = p.updated_at ? new Date(p.updated_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '—';
+    html += `<tr style="border-bottom:1px solid #1a1a2a;">
+      <td style="color:${tierColor};font-weight:700;text-transform:uppercase;">${p.tier_id}</td>
+      <td style="color:#e0e0f0;">${p.duration_months} mo</td>
+      <td>
+        <input id="price-${p.id}" type="number" step="0.01" value="${parseFloat(p.price_excl_vat).toFixed(2)}"
+          style="background:#1a1a2e;border:1px solid #2a2a3a;color:#e0e0f0;padding:3px 8px;border-radius:4px;font-size:11px;font-family:'Courier New',monospace;width:90px;">
+      </td>
+      <td>
+        <input id="stripe-${p.id}" type="text" value="${esc(p.stripe_price_id||'')}" placeholder="price_…"
+          style="background:#1a1a2e;border:1px solid #2a2a3a;color:#8888aa;padding:3px 8px;border-radius:4px;font-size:10px;font-family:'Courier New',monospace;width:170px;">
+      </td>
+      <td style="color:${p.is_active?'#22c55e':'#ff3355'};">${p.is_active ? '✓' : '✗'}</td>
+      <td style="color:#5c6c80;font-size:10px;">${updated}</td>
+      <td style="display:flex;gap:4px;padding-top:6px;">
+        <button onclick="savePricing('${p.id}','${p.tier_id}',${p.duration_months})"
+          style="background:rgba(229,121,42,.1);border:1px solid rgba(229,121,42,.25);color:#e5792a;padding:3px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:'Courier New',monospace;font-weight:700;">
+          Save
+        </button>
+      </td>
+    </tr>`;
+  });
+
+  html += '</table>';
+  html += '<div style="margin-top:12px;font-size:10px;color:#5c6c80;">Note: Changing a price here updates new checkouts immediately. Existing Stripe subscriptions are unaffected.</div>';
+  el.innerHTML = html;
+}
+
+async function savePricing(rowId, tierId, durationMonths) {
+  const priceEl = document.getElementById('price-' + rowId);
+  const stripeEl = document.getElementById('stripe-' + rowId);
+  const newPrice = parseFloat(priceEl?.value);
+  const newStripeId = stripeEl?.value?.trim() || null;
+  if (!newPrice || newPrice <= 0) { alert('Invalid price'); return; }
+
+  try {
+    const r = await fetch('/api/admin/subscription-pricing', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tier_id: tierId, duration_months: durationMonths, price_excl_vat: newPrice, stripe_price_id: newStripeId }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Save failed');
+    alert('✓ Saved: ' + tierId + ' ' + durationMonths + 'mo → $' + newPrice.toFixed(2));
+    loadPricing();
+  } catch(e) { alert('Error: ' + e.message); }
+}
+
+// ─── PAYMENT TRANSACTIONS ─────────────────────────────────────────────────────
+let _allTransactions = [];
+
+async function loadTransactions() {
+  const el = document.getElementById('transactionsTable');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#8888aa;">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/payment-transactions?limit=200');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Failed');
+    _allTransactions = d.transactions || [];
+    renderTransactionsTable();
+  } catch(e) {
+    el.innerHTML = '<div style="color:#ff3355;padding:14px;">Error: ' + e.message + '</div>';
+  }
+}
+
+function renderTransactionsTable() {
+  const el = document.getElementById('transactionsTable');
+  if (!_allTransactions.length) { el.innerHTML = '<div style="padding:14px;color:#8888aa;">No transactions found.</div>'; return; }
+
+  const search = (document.getElementById('txnUserFilter')?.value || '').trim().toLowerCase();
+  const statusFilter = document.getElementById('txnStatusFilter')?.value || 'all';
+
+  let rows = _allTransactions;
+  if (search) rows = rows.filter(t => (t.user_id||'').toLowerCase().includes(search) || (t.billing_address_country||'').toLowerCase().includes(search));
+  if (statusFilter !== 'all') rows = rows.filter(t => t.transaction_status === statusFilter);
+
+  if (!rows.length) { el.innerHTML = '<div style="padding:14px;color:#8888aa;text-align:center;">No transactions match your filters.</div>'; return; }
+
+  let html = `<table style="width:100%;">
+    <tr style="border-bottom:1px solid #1e1e2e;">
+      <th>DATE</th><th>USER ID</th><th>TIER</th><th>DURATION</th><th>TOTAL</th><th>VAT</th><th>CARD</th><th>STATUS</th><th>DETAILS</th>
+    </tr>`;
+
+  rows.forEach(t => {
+    const statusColor = t.transaction_status === 'successful' ? '#22c55e' : t.transaction_status === 'failed' ? '#ff3355' : '#fbbf24';
+    const date = t.transaction_date ? new Date(t.transaction_date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '—';
+    const uid = t.user_id ? t.user_id.slice(0,8)+'…' : '—';
+    const card = t.card_last_4 ? (t.card_type||'Card') + ' ····' + t.card_last_4 : '—';
+    const total = t.total_amount_incl_vat ? '$' + parseFloat(t.total_amount_incl_vat).toFixed(2) : '—';
+    const vat = t.vat_amount ? '$' + parseFloat(t.vat_amount).toFixed(2) + (t.vat_rate ? ' (' + t.vat_rate + '%)' : '') : '—';
+    const details = t.transaction_failure_reason
+      ? `<span style="color:#ff3355;font-size:9px;" title="${esc(t.transaction_failure_reason)}">⚠ ${esc(t.transaction_failure_reason.slice(0,30))}…</span>`
+      : `<span style="color:#5c6c80;font-size:9px;">${esc(t.stripe_charge_id||t.stripe_payment_intent_id||'—').slice(0,18)}</span>`;
+
+    html += `<tr style="border-bottom:1px solid #1a1a2a;">
+      <td style="color:#8888aa;font-size:10px;">${date}</td>
+      <td style="color:#5c7a99;font-size:9px;font-family:'Courier New',monospace;" title="${esc(t.user_id||'')}">${uid}</td>
+      <td style="color:${t.tier_id==='premium'?'#f5c15d':'#00e5a8'};font-weight:700;text-transform:uppercase;">${t.tier_id||'—'}</td>
+      <td style="color:#8888aa;">${t.duration_months ? t.duration_months+'mo' : '—'}</td>
+      <td style="color:#e0e0f0;font-weight:700;">${total}</td>
+      <td style="color:#8888aa;font-size:10px;">${vat}</td>
+      <td style="color:#8888aa;font-size:10px;">${esc(card)}</td>
+      <td><span style="color:${statusColor};font-weight:700;font-size:10px;">${(t.transaction_status||'—').toUpperCase()}</span></td>
+      <td>${details}</td>
+    </tr>`;
+  });
+
+  html += '</table>';
+  html += `<div style="padding:8px 4px 0;color:#5c6c80;font-size:10px;">Showing ${rows.length} of ${_allTransactions.length} transactions</div>`;
+  el.innerHTML = html;
+}
+
+// ─── EXCHANGE RATES ───────────────────────────────────────────────────────────
+let _exchangeRates = [];
+
+async function loadExchangeRates() {
+  const el = document.getElementById('exchangeRatesTable');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#8888aa;">Loading…</div>';
+  try {
+    const r = await fetch('/api/admin/currency-rates');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Failed');
+    _exchangeRates = d.currency_rates || [];
+    renderExchangeRatesTable();
+  } catch(e) {
+    el.innerHTML = '<div style="color:#ff3355;padding:14px;">Error: ' + e.message + '</div>';
+  }
+}
+
+function renderExchangeRatesTable() {
+  const el = document.getElementById('exchangeRatesTable');
+  if (!_exchangeRates.length) { el.innerHTML = 'No rates found.'; return; }
+
+  let html = `<table style="width:100%;max-width:700px;">
+    <tr style="border-bottom:1px solid #1e1e2e;">
+      <th>CODE</th><th>SYMBOL</th><th>RATE vs USD</th><th>ACTIVE</th><th>LAST UPDATED</th><th style="min-width:200px;">ACTIONS</th>
+    </tr>`;
+
+  _exchangeRates.forEach(r => {
+    const updated = r.updated_at ? new Date(r.updated_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '—';
+    const isUsd = r.currency_code === 'USD';
+    html += `<tr style="border-bottom:1px solid #1a1a2a;">
+      <td style="color:#e0e0f0;font-weight:700;font-family:'Courier New',monospace;">${esc(r.currency_code)}</td>
+      <td style="color:#8888aa;">${esc(r.currency_symbol)}</td>
+      <td>
+        ${isUsd
+          ? '<span style="color:#5c6c80;">1.000000 (base)</span>'
+          : `<input id="rate-${r.currency_code}" type="number" step="0.000001" value="${parseFloat(r.rate_vs_usd).toFixed(6)}"
+              style="background:#1a1a2e;border:1px solid #2a2a3a;color:#e0e0f0;padding:3px 8px;border-radius:4px;font-size:11px;font-family:'Courier New',monospace;width:110px;">`
+        }
+      </td>
+      <td style="color:${r.is_active?'#22c55e':'#ff3355'};">${r.is_active ? '✓' : '✗'}</td>
+      <td style="color:#5c6c80;font-size:10px;">${updated}</td>
+      <td style="padding-top:6px;">
+        ${isUsd ? '<span style="color:#5c6c80;font-size:10px;">Base currency — not editable</span>' :
+          `<button onclick="saveExchangeRate('${r.currency_code}','${esc(r.currency_symbol)}')"
+            style="background:rgba(229,121,42,.1);border:1px solid rgba(229,121,42,.25);color:#e5792a;padding:3px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:'Courier New',monospace;font-weight:700;">
+            Save
+           </button>`
+        }
+      </td>
+    </tr>`;
+  });
+
+  html += '</table>';
+  html += '<div style="margin-top:12px;font-size:10px;color:#5c6c80;">Exchange rates are cached for 5 minutes in the backend. Changes take effect on the next cache refresh.</div>';
+  el.innerHTML = html;
+}
+
+async function saveExchangeRate(code, symbol) {
+  const rateEl = document.getElementById('rate-' + code);
+  const newRate = parseFloat(rateEl?.value);
+  if (!newRate || newRate <= 0) { alert('Invalid rate'); return; }
+
+  try {
+    const r = await fetch('/api/admin/currency-rates', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currency_code: code, rate_vs_usd: newRate, currency_symbol: symbol }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Save failed');
+    alert('✓ Saved: 1 USD = ' + newRate.toFixed(6) + ' ' + code);
+    loadExchangeRates();
+  } catch(e) { alert('Error: ' + e.message); }
+}
+
+// ── MFA App Setting ────────────────────────────────────────────────────────
+let _mfaCurrentValue = null;  // null = not yet loaded
+
+async function loadMfaSetting() {
+  try {
+    const rows = await fetch(SUPA+'/rest/v1/app_config?key=eq.mfa_required&select=value', {headers:H}).then(r=>r.json());
+    // Value may be boolean (JSON) or string 'true'/'false' depending on how it was stored
+    const raw = rows?.[0]?.value;
+    _mfaCurrentValue = (raw === true || raw === 'true');
+    renderMfaBadge();
+  } catch(e) {
+    const badge = document.getElementById('mfaStatusBadge');
+    if(badge) badge.textContent = 'Load error';
+  }
+}
+
+function renderMfaBadge() {
+  const badge = document.getElementById('mfaStatusBadge');
+  const btn   = document.getElementById('mfaToggleBtn');
+  if(!badge || !btn) return;
+  if(_mfaCurrentValue) {
+    badge.textContent = '🔒 ENABLED';
+    badge.style.cssText = 'font-family:\'Courier New\',monospace;font-size:11px;font-weight:700;padding:5px 14px;border-radius:12px;background:rgba(0,229,168,.12);color:#00e5a8;border:1px solid rgba(0,229,168,.3);';
+    btn.textContent = 'Disable MFA';
+    btn.style.background = '#f85149';
+  } else {
+    badge.textContent = '🔓 DISABLED';
+    badge.style.cssText = 'font-family:\'Courier New\',monospace;font-size:11px;font-weight:700;padding:5px 14px;border-radius:12px;background:rgba(248,81,73,.12);color:#f85149;border:1px solid rgba(248,81,73,.3);';
+    btn.textContent = 'Enable MFA';
+    btn.style.background = '#3fb950';
+  }
+  btn.style.opacity = '1';
+  btn.style.pointerEvents = 'auto';
+}
+
+async function toggleMfaSetting() {
+  const newVal = !_mfaCurrentValue;
+  const btn = document.getElementById('mfaToggleBtn');
+  const badge = document.getElementById('mfaStatusBadge');
+  btn.disabled = true; btn.textContent = 'Saving…'; btn.style.opacity = '.6';
+  try {
+    const res = await fetch(SUPA+'/rest/v1/app_config', {
+      method: 'POST',
+      headers: {...H, 'Content-Type':'application/json', 'Prefer':'resolution=merge-duplicates'},
+      body: JSON.stringify({key:'mfa_required', value: newVal})
+    });
+    if(!res.ok) throw new Error(await res.text());
+    _mfaCurrentValue = newVal;
+    renderMfaBadge();
+    log('MFA_REQUIRED → ' + newVal, newVal ? 'i' : 'w');
+  } catch(e) {
+    if(badge) badge.textContent = 'Save failed';
+    btn.textContent = 'Retry';
+    btn.style.opacity = '1';
+  }
+  btn.disabled = false;
 }
 
 // Grant or revoke admin status
@@ -3149,10 +4088,337 @@ async function toggleAdmin(userId, currentlyAdmin, email){
   const action = currentlyAdmin ? 'REVOKE admin from' : 'GRANT admin to';
   if(!confirm(action+' '+email+'?\n\nAdmin users have access to this monitor console and can manage other users.')) return;
   try{
-    await _sbAdmin.from('user_profiles').update({is_admin: !currentlyAdmin}).eq('id', userId);
+    const { data: { session: adminSess } } = await _sbAdmin.auth.getSession();
+    const adminJwt = adminSess?.access_token || '';
+    const res = await fetch('/api/admin/toggle-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminJwt },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Request failed');
     loadUsers();
   }catch(e){ alert('Error: '+e.message); }
 }
+
+// ─── RESEARCH IMAGES PANEL ────────────────────────────────────────────────────
+
+let _riDate = '';
+let _riMacroDate = ''; // actual report_date of the loaded macro report
+
+async function _riGetToken() {
+  if (!_sbAdmin) return null;
+  try {
+    const { data } = await _sbAdmin.auth.getSession();
+    return data?.session?.access_token || null;
+  } catch { return null; }
+}
+
+async function loadResearchImagePanel() {
+  const dateEl = document.getElementById('ri-date');
+  if (!dateEl.value) {
+    // Default to today (ET)
+    const et = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    dateEl.value = et.toISOString().slice(0, 10);
+  }
+  _riDate = dateEl.value;
+
+  // Load macro
+  const token = await _riGetToken();
+  if (!token) { document.getElementById('ri-macro-title').textContent = 'Not authenticated'; return; }
+
+  // Fetch macro
+  try {
+    const r = await fetch(`/api/research/macro`, { headers: { Authorization: `Bearer ${token}` } });
+    const j = await r.json();
+    const rep = j.report;
+    const macroTitle = document.getElementById('ri-macro-title');
+    const macroStatus = document.getElementById('ri-macro-status');
+    const macroBtnEl = document.getElementById('ri-macro-btn');
+    const macroThumbs = document.getElementById('ri-macro-thumbs');
+    if (rep) {
+      _riMacroDate = rep.report_date || _riDate; // use the report's actual date
+      macroTitle.textContent = rep.title || `Macro Brief ${_riMacroDate}`;
+      const imgs = Array.isArray(rep.images) ? rep.images.filter(i => i?.url) : [];
+      macroStatus.textContent = imgs.length ? `${imgs.length} images` : 'No images';
+      macroStatus.className = 'ri-img-status' + (imgs.length ? ' has-images' : '');
+      macroBtnEl.disabled = false;
+      macroThumbs.innerHTML = imgs.map(img => `<img class="ri-thumb" src="${img.url}" alt="">`).join('');
+    } else {
+      _riMacroDate = '';
+      macroTitle.textContent = 'No report found';
+      macroBtnEl.disabled = true;
+    }
+  } catch (e) {
+    document.getElementById('ri-macro-title').textContent = 'Error: ' + e.message;
+  }
+
+  // Fetch sectors
+  try {
+    const r = await fetch(`/api/research/sectors`);
+    const j = await r.json();
+    const reports = (j.reports || []);
+    const secRows = document.getElementById('ri-sectors-rows');
+    if (!reports.length) { secRows.innerHTML = '<div style="color:#64748b;font-size:12px">No sector reports found</div>'; }
+    else {
+      secRows.innerHTML = reports.map(rep => {
+        const imgs = Array.isArray(rep.images) ? rep.images.filter(i => i?.url) : [];
+        const statusCls = imgs.length ? 'has-images' : '';
+        const thumbsHtml = imgs.map(img => `<img class="ri-thumb" src="${img.url}" alt="">`).join('');
+        return `<div style="border-bottom:1px solid #1e2a42;padding:6px 0">
+          <div class="ri-report-row">
+            <span class="ri-report-title">${rep.sector || ''} — ${rep.title || ''}</span>
+            <span class="ri-img-status ${statusCls}">${imgs.length ? imgs.length + ' images' : 'No images'}</span>
+            <button class="ri-gen-btn" onclick="riGenerate('sector','${rep.sector}','','${rep.report_date || ''}')">Generate Images</button>
+          </div>
+          <div class="ri-thumbs">${thumbsHtml}</div>
+        </div>`;
+      }).join('');
+    }
+  } catch (e) {
+    document.getElementById('ri-sectors-rows').innerHTML = '<div style="color:#f85149;font-size:12px">Error: ' + e.message + '</div>';
+  }
+
+  // Fetch stocks (recent)
+  try {
+    const r = await fetch(`/api/research/stocks?tickers=AAPL,MSFT,NVDA,AMZN,GOOGL,META,TSLA,JPM,GS,XOM`);
+    const j = await r.json();
+    const reports = (j.reports || []);
+    const stockRows = document.getElementById('ri-stocks-rows');
+    if (!reports.length) {
+      stockRows.innerHTML = '<div style="color:#64748b;font-size:12px">No stock reports found for common tickers. Reports are generated for your watchlist tickers.</div>';
+    } else {
+      stockRows.innerHTML = reports.map(rep => {
+        const imgs = Array.isArray(rep.images) ? rep.images.filter(i => i?.url) : [];
+        const statusCls = imgs.length ? 'has-images' : '';
+        const thumbsHtml = imgs.map(img => `<img class="ri-thumb" src="${img.url}" alt="">`).join('');
+        return `<div style="border-bottom:1px solid #1e2a42;padding:6px 0">
+          <div class="ri-report-row">
+            <span class="ri-report-title" style="min-width:60px;flex:0 0 60px;font-weight:700;color:#38bdf8">${rep.ticker}</span>
+            <span class="ri-report-title">${rep.title || ''}</span>
+            <span class="ri-img-status ${statusCls}">${imgs.length ? imgs.length + ' images' : 'No images'}</span>
+            <button class="ri-gen-btn" onclick="riGenerate('stock','',${JSON.stringify(rep.ticker)},${JSON.stringify(rep.report_date||'')})">Generate Images</button>
+          </div>
+          <div class="ri-thumbs">${thumbsHtml}</div>
+        </div>`;
+      }).join('');
+    }
+  } catch (e) {
+    document.getElementById('ri-stocks-rows').innerHTML = '<div style="color:#f85149;font-size:12px">Error: ' + e.message + '</div>';
+  }
+}
+
+async function riGenerate(type, sector = '', ticker = '', date = '') {
+  const token = await _riGetToken();
+  if (!token) { alert('Not authenticated. Please log in.'); return; }
+
+  // Resolve the report_date: prefer the explicit date arg, fall back to the
+  // macro's actual loaded date, then the date picker value as last resort.
+  const reportDate = date || (type === 'macro' ? _riMacroDate : '') || _riDate;
+  if (!reportDate) { alert('No report date available. Refresh the panel or pick a date.'); return; }
+
+  // Find the button and disable it
+  let btn;
+  if (type === 'macro') btn = document.getElementById('ri-macro-btn');
+
+  const statusMsg = type === 'macro' ? `Macro Brief (${reportDate})`
+                  : type === 'sector' ? `Sector: ${sector} (${reportDate})`
+                  : `Stock: ${ticker} (${reportDate})`;
+
+  if (!confirm(`Generate 4 Leonardo AI images for "${statusMsg}"?\n\nThis uses your Leonardo AI credits and takes 20–60 seconds.`)) return;
+
+  // Disable all generate buttons during generation
+  document.querySelectorAll('.ri-gen-btn').forEach(b => { b.disabled = true; b.classList.add('generating'); });
+  if (btn) btn.textContent = '⏳ Starting…';
+
+  try {
+    // Fire-and-forget — server handles prompt → Leonardo → Storage → DB patch
+    const startResp = await fetch('/api/research/start-image-gen', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, report_date: reportDate, sector: sector || undefined, ticker: ticker || undefined, force: true }),
+    });
+    const startData = await startResp.json();
+    if (!startResp.ok) throw new Error(startData.error || 'Start failed');
+
+    if (btn) btn.textContent = '⏳ Generating…';
+
+    // Poll the report endpoint every 5 s until images appear in the DB (max 2 min)
+    const pollUrl = type === 'macro'  ? '/api/research/macro'
+                  : type === 'sector' ? '/api/research/sectors'
+                  :                     `/api/research/stocks?tickers=${encodeURIComponent(ticker)}`;
+
+    let foundImages = null;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      await new Promise(r => setTimeout(r, 5000));
+      if (btn) btn.textContent = `⏳ ${(attempt + 1) * 5}s…`;
+      try {
+        const pollResp = await fetch(pollUrl, { headers: { Authorization: `Bearer ${token}` } });
+        const pollData = await pollResp.json();
+        let rep = type === 'macro'  ? pollData.report
+                : type === 'sector' ? (pollData.reports || []).find(r => r.sector === sector)
+                :                     (pollData.reports || []).find(r => r.ticker === (ticker || '').toUpperCase());
+        const imgs = Array.isArray(rep?.images) ? rep.images.filter(i => i?.url) : [];
+        if (imgs.length) { foundImages = imgs; break; }
+      } catch {}
+    }
+
+    if (!foundImages) throw new Error('Timed out — images may still be generating. Refresh in a minute.');
+
+    alert(`✅ ${foundImages.length} images generated for ${statusMsg}!`);
+    loadResearchImagePanel();
+
+  } catch (e) {
+    alert('❌ Error: ' + e.message);
+  } finally {
+    document.querySelectorAll('.ri-gen-btn').forEach(b => { b.disabled = false; b.classList.remove('generating'); });
+    if (btn) btn.textContent = 'Generate Images';
+  }
+}
+
+// ═══ VIZARDIS PIPELINE ══════════════════════════════════════════════════════
+
+const VP_PHASE_COLOR = {
+  obs_incomplete:  { bg:'#2a1010', text:'#ff6666', border:'#4a2020' },
+  states_pending:  { bg:'#2a1a10', text:'#ffaa44', border:'#4a3020' },
+  contexts_pending:{ bg:'#2a2010', text:'#ffd044', border:'#4a4020' },
+  queue_not_seeded:{ bg:'#1a1a2a', text:'#8888ff', border:'#2a2a5a' },
+  backtesting:     { bg:'#1a2a2a', text:'#44ddff', border:'#2a5a5a' },
+  complete:        { bg:'#0a2a1a', text:'#00e5a8', border:'#1a5a3a' },
+  etf_ready:       { bg:'#1a2a1a', text:'#88cc88', border:'#2a5a2a' },
+  unknown:         { bg:'#1e1e2e', text:'#555570', border:'#2a2a3e' },
+};
+
+// Inject badge CSS once
+(function injectVpCss(){
+  const s = document.createElement('style');
+  s.textContent = `
+    .vp-badge{font-family:'Courier New',monospace;font-size:10px;padding:2px 7px;border-radius:3px;border:1px solid;}
+    .vp-obs_incomplete{background:#2a1010;color:#ff6666;border-color:#4a2020;}
+    .vp-states_pending{background:#2a1a10;color:#ffaa44;border-color:#4a3020;}
+    .vp-contexts_pending{background:#2a2010;color:#ffd044;border-color:#4a4020;}
+    .vp-queue_not_seeded{background:#1a1a2a;color:#8888ff;border-color:#2a2a5a;}
+    .vp-backtesting{background:#1a2a2a;color:#44ddff;border-color:#2a5a5a;}
+    .vp-complete{background:#0a2a1a;color:#00e5a8;border-color:#1a5a3a;}
+    .vp-etf_ready{background:#1a2a1a;color:#88cc88;border-color:#2a5a2a;}
+    .vp-unknown{background:#1e1e2e;color:#555570;border-color:#2a2a3e;}
+    #vpTable tr.vp-row:hover td{filter:brightness(1.15);}
+    #vpTable td{padding:5px 8px;border-bottom:1px solid #16161f;}
+  `;
+  document.head.appendChild(s);
+})();
+
+async function loadVizardisPipeline() {
+  const tbody = document.getElementById('vpTableBody');
+  tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:20px;color:#555570;">Loading…</td></tr>';
+  document.getElementById('vpLastRefresh').textContent = '—';
+
+  try {
+    const { data, error } = await _sbAdmin
+      .from('vizardis_pipeline_status')
+      .select('*');
+
+    if (error) throw new Error(error.message);
+    const rows = data || [];
+
+    tbody.innerHTML = '';
+    rows.forEach(r => {
+      const c = VP_PHASE_COLOR[r.pipeline_phase] || VP_PHASE_COLOR.unknown;
+      const tr = document.createElement('tr');
+      tr.className = 'vp-row';
+      tr.style.cssText = `background:${c.bg};`;
+
+      const obsOk    = r.obs_complete    ? '#00e5a8' : '#ff6666';
+      const stateOk  = r.states_complete ? '#00e5a8' : '#ff6666';
+      const ctxVal   = r.ctx_count !== null ? r.ctx_count : '—';
+      const ctxOk    = r.ctx_complete    ? '#00e5a8' : '#ff6666';
+      const unkPct   = r.heuristics_unknown_pct;
+      const unkColor = unkPct > 0 ? '#ff6666' : (r.heuristics_count > 0 ? '#00e5a8' : '#555570');
+      const qTotal   = r.queue_total;
+
+      tr.innerHTML = `
+        <td style="color:#f0f0fa;font-weight:700;">${r.ticker}</td>
+        <td style="color:#8888aa;">${r.asset_type}</td>
+        <td style="color:${obsOk};text-align:right;">${r.obs_count.toLocaleString()}</td>
+        <td style="color:#555570;text-align:right;">${r.obs_min_date || '—'}</td>
+        <td style="color:#555570;text-align:right;">${r.obs_max_date || '—'}</td>
+        <td style="color:${stateOk};text-align:right;">${r.states_count.toLocaleString()}</td>
+        <td style="color:${ctxOk};text-align:right;">${typeof ctxVal === 'number' ? ctxVal.toLocaleString() : ctxVal}</td>
+        <td style="color:${r.queue_pending>0?'#ffaa44':'#555570'};text-align:right;">${r.queue_pending.toLocaleString()}</td>
+        <td style="color:${r.queue_running>0?'#44ddff':'#555570'};text-align:right;">${r.queue_running.toLocaleString()}</td>
+        <td style="color:${r.queue_complete>0&&r.queue_pending===0&&r.queue_running===0?'#00e5a8':'#8888aa'};text-align:right;">${r.queue_complete.toLocaleString()}</td>
+        <td style="color:#8888aa;text-align:right;">${r.heuristics_count.toLocaleString()}</td>
+        <td style="color:${unkColor};text-align:right;">${unkPct > 0 ? unkPct + '%' : (r.heuristics_count > 0 ? '0%' : '—')}</td>
+        <td><span class="vp-badge vp-${r.pipeline_phase}">${r.pipeline_phase}</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // Summary
+    const stocks   = rows.filter(r => r.asset_type === 'CS');
+    const etfs     = rows.filter(r => r.asset_type !== 'CS');
+    const complete = stocks.filter(r => r.pipeline_phase === 'complete').length;
+    const totalH   = rows.reduce((a,r) => a + r.heuristics_count, 0);
+    const unkH     = rows.reduce((a,r) => a + r.heuristics_unknown, 0);
+
+    document.getElementById('vpSummary').style.display = 'flex';
+    document.getElementById('vpSummary').innerHTML = [
+      `<span style="font-size:11px;font-family:'Courier New',monospace;color:#8888aa;">Stocks: <span style="color:#f0f0fa;">${complete}/${stocks.length} complete</span></span>`,
+      `<span style="font-size:11px;font-family:'Courier New',monospace;color:#8888aa;">ETFs ready: <span style="color:#f0f0fa;">${etfs.filter(r=>r.pipeline_phase==='etf_ready').length}/${etfs.length}</span></span>`,
+      `<span style="font-size:11px;font-family:'Courier New',monospace;color:#8888aa;">Heuristics: <span style="color:#f0f0fa;">${totalH.toLocaleString()}</span></span>`,
+      unkH > 0 ? `<span style="font-size:11px;font-family:'Courier New',monospace;color:#ff6666;">⚠ Unknown ctx: ${unkH.toLocaleString()}</span>` : '',
+    ].join('');
+
+    document.getElementById('vpLastRefresh').textContent = new Date().toLocaleTimeString();
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="13" style="color:#ff6666;padding:20px;text-align:center;">Error: ${e.message}</td></tr>`;
+  }
+}
+
+async function runVizardisOrchestrator(dryRun) {
+  const btn = document.getElementById('vpOrcBtn');
+  const out = document.getElementById('vpOrcOutput');
+  const pre = document.getElementById('vpOrcPre');
+  btn.disabled = true;
+  btn.textContent = dryRun ? '👁 Running…' : '▶ Running…';
+  out.style.display = 'block';
+  pre.textContent = 'Calling orchestrator…';
+
+  // Grab the anon key from the already-initialized client config
+  const VP_SUPA   = 'https://hkamukkkkpqhdpcradau.supabase.co';
+  const VP_ANON   = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrYW11a2tra3BxaGRwY3JhZGF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwMDMxMzMsImV4cCI6MjA4OTU3OTEzM30.bvdk2U-oBW5bxF3uGqfdhXIZ8GdeGWmhJzUqPCC8tjY';
+
+  // Get the user's session JWT for auth (needed for authenticated service calls)
+  let authToken = VP_ANON;
+  try {
+    const { data: sd } = await _sbAdmin.auth.getSession();
+    if (sd?.session?.access_token) authToken = sd.session.access_token;
+  } catch(_){}
+
+  try {
+    const url = `${VP_SUPA}/functions/v1/vizardis-pipeline-orchestrator${dryRun ? '?dry_run=1' : ''}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'apikey': VP_ANON,
+        'Authorization': 'Bearer ' + authToken,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    });
+    const json = await resp.json();
+    pre.textContent = JSON.stringify(json, null, 2);
+
+    // Refresh table after orchestrator runs
+    if (!dryRun) setTimeout(loadVizardisPipeline, 3000);
+  } catch(e) {
+    pre.textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '▶ Run Orchestrator';
+  }
+}
+
 </script>
 
 </body>
