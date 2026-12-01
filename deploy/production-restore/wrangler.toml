@@ -1,0 +1,54 @@
+# ============================================================================
+# StockVizor — PRODUCTION RESTORE TREE
+# worker: lingering-sun-c298   https://stockvizor.com
+# ============================================================================
+# THIS copy is meant to deploy. Run `npx wrangler deploy` from this directory
+# after ./assemble.ps1 has populated ./public.
+#
+# Captured 2026-12-01 from the real deploy config on the deploying PC:
+#   C:\Users\Franklin\OneDrive\Documents\GitHub\optionlens\wrangler.toml
+#
+# Do NOT deploy from the repository root: the wrangler.toml committed there is
+# a stripped copy, missing routes, kv_namespaces, durable_objects, migrations,
+# triggers and workers_dev. It would drop both custom-domain routes, the KV and
+# Durable Object bindings and the daily cron.
+#
+# wrangler deploy uploads ./public as the COMPLETE asset set. Any file missing
+# from this tree is DELETED from production — run assemble.ps1 first, always.
+#
+# NEVER add secrets here. POLYGON_KEY, SUPABASE_SERVICE_KEY, STRIPE_SECRET_KEY,
+# ANTHROPIC_KEY and MAINT_SECRET are Worker secrets (`wrangler secret put`),
+# held by Cloudflare and preserved across deploys. A [vars] entry of the same
+# name would shadow the secret.
+# ============================================================================
+
+name = "lingering-sun-c298"
+compatibility_date = "2026-04-18"
+main = "src/index.js"
+workers_dev = true   # also reachable at lingering-sun-c298.workers.dev
+
+routes = [
+  { pattern = "stockvizor.com/*",     zone_name = "stockvizor.com" },
+  { pattern = "www.stockvizor.com/*", zone_name = "stockvizor.com" },
+]
+
+[[kv_namespaces]]
+binding = "SCREENER_CACHE"
+id = "1d557930f6054edf85113ec6176ff730"
+
+[[durable_objects.bindings]]
+name = "SCREENER_DO"
+class_name = "ScreenerCoordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScreenerCoordinator"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Auto-renewal cron: runs daily at 01:00 UTC
+[triggers]
+crons = ["0 1 * * *"]
