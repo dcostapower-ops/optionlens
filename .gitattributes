@@ -1,0 +1,12 @@
+# Deployed artifacts must stay byte-exact.
+#
+# These files are copies of what production serves. Git's line-ending
+# conversion (core.autocrlf, on by default in Windows Git) would rewrite
+# every LF to CRLF on checkout, so a Windows clone would deploy files that
+# differ from the ones captured from Cloudflare.
+#
+# -text disables all conversion for them.
+
+backups/**                      -text
+deploy/production-restore/src/** -text
+public/**                       -text
