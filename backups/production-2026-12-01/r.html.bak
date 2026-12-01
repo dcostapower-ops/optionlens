@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sector Rotation — StockVizor</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/appletouchicon.png">
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=swap" rel="stylesheet">
+<script src="/sv-header.js"></script>
+<script src="/sv-footer.js"></script>
+<style>
+:root {
+  --bg:#06080E; --bg2:#090C18; --bg3:#0F1525; --panel:#07090F; --panel-hi:#0D1426;
+  --border:#192335; --border2:#283A52;
+  --text:#E2EAF4; --text2:#7D93AD; --text3:#3E5672;
+  --bull:#14B8A6; --bear:#F43F5E; --accent:#38BDF8; --prem:#FBBF24; --purp:#A78BFA;
+  --bull-bg:rgba(20,184,166,.10); --bear-bg:rgba(244,63,94,.10);
+  --gold:#FBBF24;
+
+  /* Quadrant tints — very subtle on dark */
+  --q-leading:    rgba(20,184,166,.07);
+  --q-improving:  rgba(56,189,248,.06);
+  --q-lagging:    rgba(244,63,94,.07);
+  --q-weakening:  rgba(251,191,36,.05);
+
+  /* Sector colors — tuned to be readable on dark bg */
+  --tech:#5BA7FF;
+  --commsvcs:#B392F8;
+  --health:#34D399;
+  --finance:#38BDF8;
+  --consdisc:#F472B6;
+  --industrials:#94A3B8;
+  --consstaples:#22D3A8;
+  --energy:#FB923C;
+  --utilities:#FACC15;
+  --materials:#D4A26B;
+  --realestate:#C084FC;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  background:var(--bg); color:var(--text);
+  font-family:'Inter',system-ui,sans-serif; font-size:13px;
+  min-height:100vh;
+}
+body {
+  background:
+    radial-gradient(ellipse at top, rgba(56,189,248,.04), transparent 50%),
+    radial-gradient(ellipse at 80% 60%, rgba(20,184,166,.025), transparent 50%),
+    var(--bg);
+}
+.mono { font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; }
+button { cursor:pointer; font-family:inherit; }
+
+/* ════ Page ════ */
+.page-wrap { margin-top:120px; padding:20px 24px 80px; max-width:1440px; margin-left:auto; margin-right:auto; }
+@media (max-width: 768px) { .page-wrap { padding:16px 12px 80px; } }
+
+.page-title { display:flex; align-items:baseline; gap:14px; margin-bottom:14px; flex-wrap:wrap; }
+.page-title h1 { font-size:18px; font-weight:700; letter-spacing:-.01em; color:var(--text); }
+.page-title .sub { font-size:11px; color:var(--text3); letter-spacing:.02em; }
+.phase-tag {
+  display:inline-flex; align-items:center; gap:6px;
+  font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  padding:3px 8px; border-radius:3px;
+  background:rgba(56,189,248,.10); color:var(--accent); border:1px solid rgba(56,189,248,.25);
+}
+
+/* ════ Topbar ════ */
+.topbar {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 14px; background:var(--panel);
+  border:1px solid var(--border); border-radius:6px 6px 0 0;
+  border-bottom:none;
+}
+.topbar .title { font-size:13px; font-weight:600; color:var(--text); letter-spacing:.01em; }
+.topbar .ctrls { display:flex; gap:6px; }
+.pill {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:5px 10px; border-radius:4px;
+  background:transparent; border:1px solid var(--border);
+  color:var(--text2); font-size:11px; font-weight:500;
+  letter-spacing:.02em;
+}
+.pill.active { background:var(--bull-bg); color:var(--bull); border-color:rgba(20,184,166,.4); }
+
+/* ════ Two-pane ════ */
+.two-pane {
+  display:grid; grid-template-columns:minmax(0,3fr) minmax(360px,2fr);
+  background:var(--panel); border:1px solid var(--border);
+  border-radius:0 0 6px 6px; overflow:hidden;
+}
+@media (max-width: 1024px) { .two-pane { grid-template-columns:1fr; } }
+.two-pane.dim { opacity:.55; transition:opacity .28s ease; }
+
+/* Map pane */
+.map-pane { padding:18px; border-right:1px solid var(--border); }
+@media (max-width: 1024px) { .map-pane { border-right:none; border-bottom:1px solid var(--border); } }
+.map-svg { width:100%; height:auto; display:block; }
+.map-footer { display:flex; align-items:center; justify-content:space-between; margin-top:12px;
+  font-size:11px; color:var(--text3); flex-wrap:wrap; gap:8px; }
+.map-detailstrip {
+  margin-top:12px; padding:10px 14px;
+  background:var(--panel-hi); border:1px solid var(--border); border-radius:5px;
+  display:flex; gap:24px; font-size:12px; flex-wrap:wrap;
+}
+.map-detailstrip .label { color:var(--text3); font-size:9px; text-transform:uppercase; letter-spacing:.06em; font-weight:700; }
+.map-detailstrip .val { font-weight:700; font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; }
+.map-detailstrip .ticker { font-weight:700; color:var(--gold); font-family:'JetBrains Mono',monospace; }
+
+/* Ranking pane — bar strip */
+.rank-pane { display:flex; flex-direction:column; background:var(--panel); }
+.rank-head { padding:14px 16px 8px; display:flex; align-items:baseline; justify-content:space-between; border-bottom:1px solid var(--border); }
+.rank-head .h { font-size:11px; font-weight:700; color:var(--text); letter-spacing:.06em; text-transform:uppercase; }
+.rank-head .sub { color:var(--text3); font-size:10px; }
+.rank-row {
+  display:grid;
+  grid-template-columns: 18px 8px 1fr 90px 28px 64px;
+  align-items:center; gap:10px;
+  padding:8px 16px; border-top:1px solid var(--border);
+  cursor:pointer; transition:background .12s;
+}
+.rank-row:hover { background:rgba(255,255,255,.028); }
+.rank-no { font-size:10px; color:var(--text3); text-align:right; font-family:'JetBrains Mono',monospace; }
+.rank-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.rank-info { min-width:0; }
+.rank-info .nm { font-size:11px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rank-info .tk { font-size:9px; color:var(--gold); font-family:'JetBrains Mono',monospace; }
+.rank-bar-wrap { height:5px; border-radius:3px; background:var(--border); position:relative; overflow:hidden; }
+.rank-bar { position:absolute; left:0; top:0; bottom:0; border-radius:3px; transition:width .5s ease; }
+.rank-val { font-size:11px; font-weight:700; font-family:'JetBrains Mono',monospace; text-align:right; }
+.rank-badge {
+  font-size:8px; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
+  padding:2px 6px; border-radius:3px; text-align:center; white-space:nowrap;
+}
+.rank-badge.leading   { background:rgba(20,184,166,.15);  color:var(--bull);   border:1px solid rgba(20,184,166,.30); }
+.rank-badge.improving { background:rgba(56,189,248,.15);  color:var(--accent); border:1px solid rgba(56,189,248,.30); }
+.rank-badge.weakening { background:rgba(251,191,36,.15);  color:var(--prem);   border:1px solid rgba(251,191,36,.30); }
+.rank-badge.lagging   { background:rgba(244,63,94,.15);   color:var(--bear);   border:1px solid rgba(244,63,94,.30); }
+.pos { color:var(--bull); }
+.neg { color:var(--bear); }
+
+/* ════ Drawer ════ */
+.drawer {
+  position:fixed; top:120px; right:0; bottom:36px; width:540px;
+  background:var(--panel); border-left:1px solid var(--border);
+  box-shadow:-12px 0 32px rgba(0,0,0,.5);
+  transform:translateX(110%); transition:transform .28s cubic-bezier(.22,.61,.36,1);
+  z-index:50; display:flex; flex-direction:column;
+}
+@media (max-width: 700px) { .drawer { width:100%; top:120px; } }
+.drawer.open { transform:translateX(0); }
+.scrim {
+  position:fixed; top:120px; bottom:36px; left:0; right:0;
+  background:rgba(2,5,12,.55); backdrop-filter:blur(2px);
+  opacity:0; pointer-events:none; transition:opacity .28s ease; z-index:45;
+}
+.scrim.open { opacity:1; pointer-events:auto; }
+.drawer-edge { width:3px; background:var(--bull); }
+.drawer-inner { flex:1; overflow-y:auto; }
+.drawer-header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 18px; border-bottom:1px solid var(--border);
+  background:var(--panel-hi);
+}
+.drawer-header .left { display:flex; align-items:baseline; gap:10px; }
+.drawer-header h2 { margin:0; font-size:17px; font-weight:700; letter-spacing:-.01em; color:var(--text); }
+.drawer-header .tk { color:var(--gold); font-family:'JetBrains Mono',monospace; font-size:12px; }
+.drawer-header button {
+  width:30px; height:30px; border-radius:4px; border:1px solid var(--border);
+  background:var(--panel); color:var(--text2); font-size:13px;
+}
+.drawer-header button:hover { color:var(--text); background:var(--panel-hi); }
+
+.section { padding:18px; border-bottom:1px solid var(--border); }
+.section h3 {
+  margin:0 0 12px; font-size:10px; font-weight:700; color:var(--text2);
+  text-transform:uppercase; letter-spacing:.08em;
+}
+.section h3 .nlabel { font-weight:400; text-transform:none; letter-spacing:0; color:var(--text3); font-size:10px; margin-left:4px; }
+
+.score-row { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.score-big {
+  font-size:34px; font-weight:800; line-height:1;
+  font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums;
+  color:var(--text);
+}
+.score-big .max { font-size:14px; color:var(--text3); font-weight:500; }
+.score-delta { font-size:12px; font-weight:700; font-family:'JetBrains Mono',monospace; }
+.quadrant-badge {
+  display:inline-block; padding:3px 9px; border-radius:3px;
+  font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.1em;
+}
+.quadrant-badge.leading    { background:rgba(20,184,166,.15);  color:var(--bull);     border:1px solid rgba(20,184,166,.35); }
+.quadrant-badge.improving  { background:rgba(56,189,248,.15);  color:var(--accent);   border:1px solid rgba(56,189,248,.35); }
+.quadrant-badge.lagging    { background:rgba(244,63,94,.15);   color:var(--bear);     border:1px solid rgba(244,63,94,.35); }
+.quadrant-badge.weakening  { background:rgba(251,191,36,.15);  color:var(--prem);     border:1px solid rgba(251,191,36,.35); }
+
+.mini-map { margin-top:14px; width:100%; height:130px; }
+
+.flow-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; }
+.flow-stat {
+  background:var(--panel-hi); border:1px solid var(--border); border-radius:5px;
+  padding:9px 11px;
+}
+.flow-stat .label { font-size:9px; color:var(--text3); text-transform:uppercase; letter-spacing:.06em; font-weight:700; }
+.flow-stat .val { font-size:17px; font-weight:700; margin-top:3px; font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; }
+
+.coming-soon-box {
+  background:rgba(56,189,248,.05); border:1px solid rgba(56,189,248,.18); border-radius:5px;
+  padding:14px; color:var(--text2); font-size:12px; line-height:1.5;
+}
+.coming-soon-box strong { color:var(--accent); display:block; margin-bottom:4px; }
+
+.breadth { display:flex; align-items:center; gap:12px; margin-top:8px; }
+.breadth .pct { font-size:22px; font-weight:800; font-family:'JetBrains Mono',monospace; }
+.breadth .desc { font-size:11px; color:var(--text2); flex:1; line-height:1.45; }
+.breadth-bar { height:5px; border-radius:3px; margin-top:7px; background:rgba(244,63,94,.20); position:relative; overflow:hidden; }
+.breadth-bar .fill { position:absolute; left:0; top:0; bottom:0; background:rgba(20,184,166,.55); }
+
+.inferred-note {
+  margin-top:10px; padding:8px 11px;
+  background:rgba(251,191,36,.06); border:1px solid rgba(251,191,36,.22);
+  border-radius:5px; font-size:11px; color:#FDE68A; line-height:1.5;
+}
+.inferred-note strong { color:var(--prem); }
+
+.sub-strip { display:flex; gap:7px; overflow-x:auto; padding-bottom:4px;
+  scrollbar-width:thin; }
+.sub-strip::-webkit-scrollbar { height:5px; }
+.sub-strip::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+.sub-card {
+  flex:0 0 130px;
+  background:var(--panel-hi); border:1px solid var(--border); border-radius:5px;
+  padding:9px 11px;
+}
+.sub-card .nm { font-size:11px; font-weight:500; color:var(--text); }
+.sub-card .ret { font-size:14px; font-weight:700; margin-top:5px; font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; }
+.sub-card .arrows { font-size:10px; color:var(--text3); margin-top:2px; font-family:'JetBrains Mono',monospace; }
+
+.const-row {
+  display:grid; grid-template-columns:54px 1fr 50px 46px 78px 20px;
+  align-items:center; gap:8px;
+  padding:8px 0; border-top:1px solid var(--border); font-size:12px;
+}
+.const-row.head {
+  color:var(--text3); font-size:9px; text-transform:uppercase; letter-spacing:.06em; border-top:0; font-weight:700;
+}
+.const-row .tk { font-family:'JetBrains Mono',monospace; font-weight:700; font-size:11px; color:var(--gold); }
+.const-row .nm-cell { color:var(--text2); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.const-row .ret, .const-row .wt, .const-row .flow { text-align:right; font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; font-size:11px; }
+.const-row .wt { color:var(--text2); }
+.const-row .chev { color:var(--text3); text-align:center; cursor:pointer; }
+.const-row .chev:hover { color:var(--bull); }
+
+/* Constituent action strip */
+.const-item { border-top:1px solid var(--border); }
+.const-item .const-row { border-top:none; }
+.const-actions { display:none; gap:7px; padding:2px 0 10px; }
+.const-actions.open { display:flex; }
+.ca-btn {
+  flex:1; padding:7px 6px; border-radius:4px;
+  font-size:10px; font-weight:700; letter-spacing:.04em;
+  border:1px solid var(--border2); background:var(--panel-hi);
+  color:var(--text2); cursor:pointer; transition:all .12s;
+  text-align:center; text-decoration:none;
+  display:flex; align-items:center; justify-content:center; gap:4px;
+}
+.ca-btn:hover { color:var(--text); background:rgba(255,255,255,.06); }
+.ca-btn.chart { border-color:rgba(56,189,248,.35); color:var(--accent); background:rgba(56,189,248,.07); }
+.ca-btn.chart:hover { background:rgba(56,189,248,.15); border-color:var(--accent); }
+.ca-btn.trade { border-color:rgba(251,191,36,.35); color:var(--prem); background:rgba(251,191,36,.06); }
+.ca-btn.trade:hover { background:rgba(251,191,36,.15); border-color:var(--prem); }
+.ca-btn.wl.done { border-color:rgba(20,184,166,.4); color:var(--bull); background:rgba(20,184,166,.08); pointer-events:none; }
+
+.narrative { font-size:12px; line-height:1.6; color:var(--text); }
+.narrative-disclaimer { margin-top:8px; font-size:10px; color:var(--text3); font-style:italic; }
+
+.drawer-cta { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:14px 18px; background:var(--bg2); border-top:1px solid var(--border); }
+.btn {
+  padding:10px; border-radius:5px; font-size:12px; font-weight:700; letter-spacing:.04em;
+  border:1px solid var(--border); background:var(--panel); color:var(--text2);
+  transition:all .15s; text-transform:uppercase;
+}
+.btn:hover { color:var(--text); background:var(--panel-hi); border-color:var(--border2); }
+.btn.primary { background:rgba(20,184,166,.12); border-color:rgba(20,184,166,.4); color:var(--bull); }
+.btn.primary:hover { background:rgba(20,184,166,.20); border-color:var(--bull); }
+
+.quadlabel { font-size:10px; font-weight:700; fill:var(--text2); letter-spacing:.05em; text-transform:uppercase; }
+.axislabel { font-size:9px; fill:var(--text3); font-family:'JetBrains Mono',monospace; }
+.axiscaption { font-size:10px; fill:var(--text3); letter-spacing:.02em; }
+
+.loading, .error-box {
+  padding:60px 20px; text-align:center; color:var(--text3); font-size:13px;
+}
+.error-box { color:var(--bear); }
+
+/* ════ Dot tooltip ════ */
+.dot-tooltip {
+  position:fixed; pointer-events:none; z-index:200;
+  background:var(--panel-hi); border:1px solid var(--border2);
+  border-radius:6px; padding:10px 13px;
+  box-shadow:0 8px 28px rgba(0,0,0,.55);
+  min-width:170px; font-size:12px;
+}
+.tt-head { display:flex; align-items:baseline; gap:7px; margin-bottom:9px; }
+.tt-head .nm { font-size:13px; font-weight:700; }
+.tt-head .tk { font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--gold); }
+.tt-row { display:flex; align-items:center; justify-content:space-between; margin-top:5px; }
+.tt-label { font-size:10px; color:var(--text3); }
+.tt-val { font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:600; color:var(--text); }
+.tt-prev { margin-top:9px; padding-top:9px; border-top:1px solid var(--border); }
+.tt-prev-lbl { font-size:9px; text-transform:uppercase; letter-spacing:.07em; color:var(--text3); margin-bottom:5px; }
+.tt-changed { margin-top:6px; font-size:10px; color:var(--prem); }
+
+.footer-note { margin-top:14px; font-size:10px; color:var(--text3); text-align:center; letter-spacing:.02em; }
+
+/* ════ Quadrant legend ════ */
+.quad-legend {
+  display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:12px;
+}
+.quad-legend-item {
+  padding:9px 11px; border-radius:4px; line-height:1.45;
+}
+.ql-name {
+  font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; margin-bottom:3px;
+}
+.ql-desc { color:var(--text2); font-size:10.5px; }
+.quad-legend-item.improving { background:var(--q-improving); border:1px solid rgba(56,189,248,.20); }
+.quad-legend-item.leading   { background:var(--q-leading);   border:1px solid rgba(20,184,166,.22); }
+.quad-legend-item.lagging   { background:var(--q-lagging);   border:1px solid rgba(244,63,94,.20); }
+.quad-legend-item.weakening { background:var(--q-weakening); border:1px solid rgba(251,191,36,.18); }
+</style>
+</head>
+<body>
+
+<div id="sv-hdr"></div>
+
+<div class="page-wrap">
+  <div class="page-title">
+    <h1>Sector Rotation Map</h1>
+    <span class="sub" id="asOfLabel">Loading…</span>
+    <span class="phase-tag" id="phaseTag" style="display:none">PHASE 0 · STOCK FLOW</span>
+  </div>
+
+  <div class="topbar">
+    <div class="title">11 US GICS sectors · benchmark SPY</div>
+    <div class="ctrls">
+      <button class="pill active">Weekly</button>
+      <button class="pill">Benchmark: SPY</button>
+    </div>
+  </div>
+
+  <div class="two-pane" id="twoPane">
+    <div class="map-pane">
+      <div id="mapStatus" class="loading">Loading rotation map…</div>
+      <svg class="map-svg" id="mapSvg" viewBox="0 0 540 370" style="display:none" aria-label="Sector rotation map">
+        <rect x="60"  y="55"  width="190" height="145" fill="var(--q-improving)"></rect>
+        <rect x="250" y="55"  width="190" height="145" fill="var(--q-leading)"></rect>
+        <rect x="60"  y="200" width="190" height="145" fill="var(--q-lagging)"></rect>
+        <rect x="250" y="200" width="190" height="145" fill="var(--q-weakening)"></rect>
+        <line x1="60"  y1="200" x2="440" y2="200" stroke="var(--border2)" stroke-width="0.75" stroke-dasharray="3 4"/>
+        <line x1="250" y1="55"  x2="250" y2="345" stroke="var(--border2)" stroke-width="0.75" stroke-dasharray="3 4"/>
+        <text x="60"  y="358" class="axislabel" text-anchor="middle">88</text>
+        <text x="155" y="358" class="axislabel" text-anchor="middle">94</text>
+        <text x="250" y="358" class="axislabel" text-anchor="middle">100</text>
+        <text x="345" y="358" class="axislabel" text-anchor="middle">106</text>
+        <text x="440" y="358" class="axislabel" text-anchor="middle">112</text>
+        <text x="250" y="370" class="axiscaption" text-anchor="middle">Relative Strength (vs. SPY)</text>
+        <text x="50" y="345" class="axislabel" text-anchor="end">88</text>
+        <text x="50" y="272" class="axislabel" text-anchor="end">94</text>
+        <text x="50" y="200" class="axislabel" text-anchor="end">100</text>
+        <text x="50" y="127" class="axislabel" text-anchor="end">106</text>
+        <text x="50" y="55"  class="axislabel" text-anchor="end">112</text>
+        <text x="20" y="200" class="axiscaption" text-anchor="middle" transform="rotate(-90 20 200)">Momentum</text>
+        <text x="65"  y="69"  class="quadlabel">Improving</text>
+        <text x="435" y="69"  class="quadlabel" text-anchor="end">Leading</text>
+        <text x="65"  y="339" class="quadlabel">Lagging</text>
+        <text x="435" y="339" class="quadlabel" text-anchor="end">Weakening</text>
+        <defs><clipPath id="plotArea"><rect x="60" y="55" width="380" height="290"/></clipPath></defs>
+        <g id="sectorLayer" clip-path="url(#plotArea)"></g>
+      </svg>
+
+      <div class="map-footer">
+        <div>Click any sector or row for detail</div>
+        <div id="dateLabel" class="mono">—</div>
+      </div>
+
+      <div class="quad-legend">
+        <div class="quad-legend-item improving">
+          <div class="ql-name" style="color:var(--accent)">↗ Improving</div>
+          <div class="ql-desc">Momentum is building. RS still below the market but accelerating — potential early entry zone.</div>
+        </div>
+        <div class="quad-legend-item leading">
+          <div class="ql-name" style="color:var(--bull)">↗ Leading</div>
+          <div class="ql-desc">Strong RS and rising momentum. Outperforming on both measures — the strongest sectors live here.</div>
+        </div>
+        <div class="quad-legend-item lagging">
+          <div class="ql-name" style="color:var(--bear)">↙ Lagging</div>
+          <div class="ql-desc">Weak RS and falling momentum. Underperforming the market — avoid or bearish bias.</div>
+        </div>
+        <div class="quad-legend-item weakening">
+          <div class="ql-name" style="color:var(--prem)">↘ Weakening</div>
+          <div class="ql-desc">RS still above market but momentum is fading. Rotation out may be beginning.</div>
+        </div>
+      </div>
+
+      <div class="map-detailstrip" id="hoverStrip" style="display:none">
+        <div><div class="label">Sector</div><div><span class="ticker" id="hsTicker">—</span> <span id="hsName">—</span></div></div>
+        <div><div class="label">RS</div><div class="val" id="hsRs">—</div></div>
+        <div><div class="label">Momentum</div><div class="val" id="hsMom">—</div></div>
+        <div><div class="label">Composite</div><div class="val" id="hsScore">—</div></div>
+        <div><div class="label">20d Stock Flow</div><div class="val" id="hsFlow">—</div></div>
+      </div>
+    </div>
+
+    <div class="rank-pane">
+      <div class="rank-head">
+        <div class="h">Composite Ranking</div>
+        <div class="sub" id="rankSub">—</div>
+      </div>
+      <div id="rankTable"></div>
+    </div>
+  </div>
+
+  <p class="footer-note">Phase 0 — Stock Flow + Relative Strength + Momentum from Polygon end-of-day data. ETF Flow ships in Phase 1.</p>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div style="display:flex; height:100%">
+    <div class="drawer-edge" id="drawerEdge"></div>
+    <div style="flex:1; display:flex; flex-direction:column; min-width:0">
+      <div class="drawer-header">
+        <div class="left">
+          <h2 id="dName">—</h2>
+          <span class="tk" id="dTicker">—</span>
+        </div>
+        <div>
+          <button id="btnClose" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="drawer-inner" id="drawerInner">
+        <div class="section">
+          <h3>Composite Score</h3>
+          <div class="score-row">
+            <div class="score-big"><span id="dScore">—</span><span class="max"> / 100</span></div>
+            <div class="score-delta" id="dDelta">—</div>
+            <div style="flex:1"></div>
+            <div class="quadrant-badge" id="dQuadrant">—</div>
+          </div>
+          <svg class="mini-map" viewBox="0 0 400 130" aria-label="Mini rotation map" id="miniMap"></svg>
+        </div>
+
+        <div class="section">
+          <h3>ETF Flow <span class="nlabel">— measured fund creation/redemption</span></h3>
+          <div id="dEtfLive" style="display:none">
+            <div class="flow-grid">
+              <div class="flow-stat"><div class="label">5-day net</div><div class="val" id="dEtf5d">—</div></div>
+              <div class="flow-stat"><div class="label">20-day net</div><div class="val" id="dEtf20d">—</div></div>
+              <div class="flow-stat"><div class="label">60-day net</div><div class="val" id="dEtf60d">—</div></div>
+            </div>
+            <div class="inferred-note" style="margin-top:8px">
+              <strong>Measured signal.</strong> Net dollar flow via ETF creation/redemption (shares outstanding × NAV change day-over-day). Source: SPDR daily holdings.
+            </div>
+          </div>
+          <div id="dEtfSoon" class="coming-soon-box">
+            <strong>Phase 1 — coming soon.</strong>
+            ETF Flow tracks measured dollars investors move into and out of the sector's ETFs
+            via creation/redemption. Ships once the shares-outstanding feed is wired.
+          </div>
+        </div>
+
+        <div class="section">
+          <h3>Stock Flow <span class="nlabel">— implied net buying/selling across sector stocks</span></h3>
+          <div class="flow-grid">
+            <div class="flow-stat"><div class="label">Net (20d)</div><div class="val" id="dStockNet">—</div></div>
+            <div class="flow-stat"><div class="label">Gross in</div><div class="val pos" id="dStockIn">—</div></div>
+            <div class="flow-stat"><div class="label">Gross out</div><div class="val neg" id="dStockOut">—</div></div>
+          </div>
+          <div class="breadth">
+            <div class="pct pos" id="dBreadthPct">—</div>
+            <div class="desc" id="dBreadthDesc">—</div>
+          </div>
+          <div class="breadth-bar"><div class="fill" id="dBreadthFill" style="width:0%"></div></div>
+          <div class="inferred-note">
+            <strong>Inferred signal.</strong> Stock-level money flow is computed using the Chaikin Money Flow method
+            (close position within day range × volume × typical price). It is a directional proxy, not a measured
+            fund-flow figure. See ETF Flow above for measured dollars.
+          </div>
+        </div>
+
+        <div class="section" id="subsectorSection" style="display:none">
+          <h3>Sub-sectors</h3>
+          <div class="sub-strip" id="subStrip"></div>
+        </div>
+
+        <div class="section">
+          <h3>Top Constituents</h3>
+          <div class="const-row head">
+            <div>Ticker</div><div>Name</div>
+            <div style="text-align:right">1w</div>
+            <div style="text-align:right">Weight</div>
+            <div style="text-align:right">Flow 20d</div>
+            <div></div>
+          </div>
+          <div id="constituentsBody"></div>
+        </div>
+
+        <div class="section">
+          <h3>What's driving this</h3>
+          <p class="narrative" id="dNarrative">—</p>
+          <div class="narrative-disclaimer">Generated from end-of-day data. Not investment advice.</div>
+        </div>
+      </div>
+
+      <div class="drawer-cta">
+        <button class="btn" id="btnWatchlist">+ Watchlist</button>
+        <button class="btn primary" id="btnTradePlan">Plan a trade ›</button>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<div id="sv-ftr"></div>
+<div id="dotTooltip" class="dot-tooltip" style="display:none"></div>
+
+<script>
+const SECTOR_COLORS = {
+  'technology':            'var(--tech)',
+  'communication-services':'var(--commsvcs)',
+  'health-care':           'var(--health)',
+  'financials':            'var(--finance)',
+  'consumer-discretionary':'var(--consdisc)',
+  'industrials':           'var(--industrials)',
+  'consumer-staples':      'var(--consstaples)',
+  'energy':                'var(--energy)',
+  'utilities':             'var(--utilities)',
+  'materials':             'var(--materials)',
+  'real-estate':           'var(--realestate)',
+};
+const SECTOR_HEX = {
+  'technology':            '#5BA7FF',
+  'communication-services':'#B392F8',
+  'health-care':           '#34D399',
+  'financials':            '#38BDF8',
+  'consumer-discretionary':'#F472B6',
+  'industrials':           '#94A3B8',
+  'consumer-staples':      '#22D3A8',
+  'energy':                '#FB923C',
+  'utilities':             '#FACC15',
+  'materials':             '#D4A26B',
+  'real-estate':           '#C084FC',
+};
+const SECTOR_NAMES = {
+  'technology':'Technology','financials':'Financials','health-care':'Health Care',
+  'consumer-discretionary':'Consumer Discretionary','consumer-staples':'Consumer Staples',
+  'energy':'Energy','industrials':'Industrials','materials':'Materials','utilities':'Utilities',
+  'real-estate':'Real Estate','communication-services':'Communication Svcs',
+};
+
+const PLOT = { x0: 60, y0: 55, w: 380, h: 290, rs0: 88, rs1: 112, mom0: 88, mom1: 112 };
+// Backend stores rs/momentum as (100 + 4*z). For visual spread we apply a
+// square-root stretch — magnifies differences in the middle of the distribution
+// (where most sectors cluster) and compresses extremes (which would otherwise
+// run off the chart). After stretch, ±2.5 sigma still sits inside 90..110.
+function stretchAxis(v) {
+  const z = (v - 100) / 4;            // recover the underlying z-score
+  const s = Math.sign(z) * Math.sqrt(Math.abs(z));
+  return 100 + 8 * s;
+}
+function rsToX(rs) { const v = stretchAxis(rs); return PLOT.x0 + (Math.max(PLOT.rs0, Math.min(PLOT.rs1, v)) - PLOT.rs0) / (PLOT.rs1 - PLOT.rs0) * PLOT.w; }
+function momToY(m) { const v = stretchAxis(m); return PLOT.y0 + (PLOT.mom1 - Math.max(PLOT.mom0, Math.min(PLOT.mom1, v))) / (PLOT.mom1 - PLOT.mom0) * PLOT.h; }
+
+function fmtFlow(v) {
+  if (v == null || isNaN(v)) return '—';
+  const sign = v >= 0 ? '+' : '−';
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return sign + '$' + (abs/1e9).toFixed(1) + 'B';
+  if (abs >= 1e6) return sign + '$' + Math.round(abs/1e6) + 'M';
+  if (abs >= 1e3) return sign + '$' + Math.round(abs/1e3) + 'K';
+  return sign + '$' + Math.round(abs);
+}
+
+function renderEtfFlow(s) {
+  const hasLive = s.pipeline_phase >= 1 &&
+    (s.etf_flow_5d_usd != null || s.etf_flow_20d_usd != null || s.etf_flow_60d_usd != null);
+  document.getElementById('dEtfLive').style.display = hasLive ? 'block' : 'none';
+  document.getElementById('dEtfSoon').style.display = hasLive ? 'none'  : 'block';
+  if (!hasLive) return;
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    el.textContent = fmtFlow(v);
+    el.className = 'val ' + (v == null ? '' : v >= 0 ? 'pos' : 'neg');
+  };
+  setVal('dEtf5d',  s.etf_flow_5d_usd);
+  setVal('dEtf20d', s.etf_flow_20d_usd);
+  setVal('dEtf60d', s.etf_flow_60d_usd);
+}
+
+async function api(path) {
+  const r = await fetch('/api/db' + path);
+  if (!r.ok) throw new Error(`API ${r.status}: ${path}`);
+  return r.json();
+}
+
+let LATEST_DATE = null;
+let SECTORS = [];
+let HISTORY = {};
+
+async function loadData() {
+  const latestArr = await api('/sector_rotation_daily?select=date&order=date.desc&limit=1');
+  if (!latestArr.length) throw new Error('No rotation data');
+  LATEST_DATE = latestArr[0].date;
+  const dailyRows = await api(`/sector_rotation_daily?date=eq.${LATEST_DATE}&order=rank.asc`);
+  SECTORS = dailyRows;
+  const hist = await api('/sector_rotation_history');
+  for (const r of hist) HISTORY[r.sector_slug] = (r.history || []).slice(-8);
+}
+
+// Catmull-Rom spline through points — smooth curve through all pts
+function catmullRomPath(pts) {
+  if (pts.length < 2) return '';
+  if (pts.length === 2) return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)} L${pts[1].x.toFixed(1)},${pts[1].y.toFixed(1)}`;
+  let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const t = 0.38;
+    const c1x = p1.x + (p2.x - p0.x) * t;
+    const c1y = p1.y + (p2.y - p0.y) * t;
+    const c2x = p2.x - (p3.x - p1.x) * t;
+    const c2y = p2.y - (p3.y - p1.y) * t;
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+// Collision-aware label placement. Uses smaller bounding box for compact 9px labels.
+function placeLabels(positions) {
+  const W = 26, H = 11;
+  const slots = [];
+  const labels = [];
+  for (const p of positions) {
+    const candidates = [
+      { lx: p.cx + 8,  ly: p.cy + 3,  anchor: 'start'  },
+      { lx: p.cx - 8,  ly: p.cy + 3,  anchor: 'end'    },
+      { lx: p.cx,      ly: p.cy + 13, anchor: 'middle' },
+      { lx: p.cx,      ly: p.cy - 7,  anchor: 'middle' },
+      { lx: p.cx + 8,  ly: p.cy + 12, anchor: 'start'  },
+      { lx: p.cx - 8,  ly: p.cy + 12, anchor: 'end'    },
+      { lx: p.cx + 8,  ly: p.cy - 6,  anchor: 'start'  },
+      { lx: p.cx - 8,  ly: p.cy - 6,  anchor: 'end'    },
+    ];
+    let chosen = candidates[0];
+    let minOverlap = Infinity;
+    for (const c of candidates) {
+      const x0 = c.anchor === 'start' ? c.lx : c.anchor === 'end' ? c.lx - W : c.lx - W / 2;
+      const y0 = c.ly - H + 2;
+      const box = { x0, y0, x1: x0 + W, y1: y0 + H };
+      let overlap = 0;
+      if (box.x0 < 58 || box.x1 > 442) overlap += 1000;
+      if (box.y0 < 56 || box.y1 > 446) overlap += 1000;
+      for (const s of slots) {
+        const ox = Math.max(0, Math.min(box.x1, s.x1) - Math.max(box.x0, s.x0));
+        const oy = Math.max(0, Math.min(box.y1, s.y1) - Math.max(box.y0, s.y0));
+        overlap += ox * oy;
+      }
+      for (const d of positions) {
+        if (d === p) continue;
+        const dBox = { x0: d.cx - 6, y0: d.cy - 6, x1: d.cx + 6, y1: d.cy + 6 };
+        const ox = Math.max(0, Math.min(box.x1, dBox.x1) - Math.max(box.x0, dBox.x0));
+        const oy = Math.max(0, Math.min(box.y1, dBox.y1) - Math.max(box.y0, dBox.y0));
+        overlap += ox * oy * 2;
+      }
+      if (overlap < minOverlap) { minOverlap = overlap; chosen = { ...c, x0, y0, x1: x0 + W, y1: y0 + H }; }
+    }
+    slots.push({ x0: chosen.x0, y0: chosen.y0, x1: chosen.x1, y1: chosen.y1 });
+    labels.push({ p, ...chosen });
+  }
+  return labels;
+}
+
+function toggleConstActions(chev) {
+  const item = chev.closest('.const-item');
+  const actions = item.querySelector('.const-actions');
+  const isOpen = actions.classList.contains('open');
+  document.querySelectorAll('.const-actions.open').forEach(a => a.classList.remove('open'));
+  document.querySelectorAll('.const-row .chev').forEach(c => c.textContent = '▸');
+  if (!isOpen) {
+    actions.classList.add('open');
+    chev.textContent = '▾';
+  }
+}
+
+function getSupaToken() {
+  try {
+    const raw = localStorage.getItem('sb-hkamukkkkpqhdpcradau-auth-token');
+    return raw ? JSON.parse(raw)?.access_token : null;
+  } catch { return null; }
+}
+
+async function addToWatchlist(ticker, btn) {
+  const token = getSupaToken();
+  if (!token) {
+    const orig = btn.textContent;
+    btn.textContent = 'Sign in first';
+    setTimeout(() => { btn.textContent = orig; }, 2200);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = '…';
+  try {
+    const r = await fetch('/api/db/user_watchlists', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=ignore-duplicates',
+        'Authorization': 'Bearer ' + token,
+      },
+      body: JSON.stringify({ ticker }),
+    });
+    if (r.ok || r.status === 409) {
+      btn.textContent = '✓ Added';
+      btn.classList.add('done');
+    } else {
+      throw new Error(r.status);
+    }
+  } catch {
+    btn.textContent = '＋ Watchlist';
+    btn.disabled = false;
+  }
+}
+
+function getQuadrant(rs, mom) {
+  const r = +rs, m = +mom;
+  if (r >= 100 && m >= 100) return 'leading';
+  if (r <  100 && m >= 100) return 'improving';
+  if (r >= 100 && m <  100) return 'weakening';
+  return 'lagging';
+}
+
+function showTooltip(slug, e) {
+  const s = SECTORS.find(x => x.sector_slug === slug);
+  if (!s) return;
+  const hist  = HISTORY[slug] || [];
+  const prev  = hist.length ? hist[hist.length - 1] : null;
+  const color = SECTOR_HEX[slug] || '#7D93AD';
+  const curQ  = (s.quadrant || getQuadrant(s.rs, s.momentum)).toLowerCase();
+  const curLabel = curQ.charAt(0).toUpperCase() + curQ.slice(1);
+
+  let html = `<div class="tt-head">
+    <span class="nm" style="color:${color}">${SECTOR_NAMES[slug] || slug}</span>
+    <span class="tk">${s.ticker}</span>
+  </div>
+  <div class="tt-row"><span class="tt-label">Quadrant</span><span class="rank-badge ${curQ}">${curLabel}</span></div>
+  <div class="tt-row"><span class="tt-label">RS</span><span class="tt-val">${(+s.rs).toFixed(1)}</span></div>
+  <div class="tt-row"><span class="tt-label">Momentum</span><span class="tt-val">${(+s.momentum).toFixed(1)}</span></div>`;
+
+  if (prev) {
+    const prevQ     = getQuadrant(prev.rs, prev.momentum);
+    const prevLabel = prevQ.charAt(0).toUpperCase() + prevQ.slice(1);
+    const moved     = prevQ !== curQ;
+    html += `<div class="tt-prev">
+      <div class="tt-prev-lbl">Previous week</div>
+      <div class="tt-row"><span class="tt-label">Was in</span><span class="rank-badge ${prevQ}">${prevLabel}</span></div>
+      <div class="tt-row"><span class="tt-label">RS</span><span class="tt-val" style="color:var(--text2)">${(+prev.rs).toFixed(1)}</span></div>
+      <div class="tt-row"><span class="tt-label">Momentum</span><span class="tt-val" style="color:var(--text2)">${(+prev.momentum).toFixed(1)}</span></div>
+      ${moved ? `<div class="tt-changed">⟳ Quadrant changed this week</div>` : ''}
+    </div>`;
+  }
+
+  const tt = document.getElementById('dotTooltip');
+  tt.innerHTML = html;
+  tt.style.display = 'block';
+  positionTooltip(e);
+  updateHover(slug);
+}
+
+function positionTooltip(e) {
+  const tt = document.getElementById('dotTooltip');
+  const tw = tt.offsetWidth, th = tt.offsetHeight;
+  let x = e.clientX + 16, y = e.clientY - 12;
+  if (x + tw > window.innerWidth  - 16) x = e.clientX - tw - 16;
+  if (y + th > window.innerHeight - 16) y = e.clientY - th - 12;
+  tt.style.left = x + 'px';
+  tt.style.top  = y + 'px';
+}
+
+function hideTooltip() {
+  document.getElementById('dotTooltip').style.display = 'none';
+}
+
+function renderMap() {
+  const layer = document.getElementById('sectorLayer');
+  let html = '';
+
+  const positions = SECTORS.map(s => ({
+    slug: s.sector_slug, ticker: s.ticker,
+    cx: rsToX(+s.rs), cy: momToY(+s.momentum),
+    color: SECTOR_HEX[s.sector_slug] || '#7D93AD',
+  }));
+
+  // Pass 1: dots — glow ring + filled circle, no lines
+  for (const p of positions) {
+    html += `<g data-slug="${p.slug}" class="sectorDot" style="cursor:pointer">`;
+    html += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="14" fill="transparent"/>`;
+    html += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="9" fill="${p.color}" fill-opacity="0.12"/>`;
+    html += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="5" fill="${p.color}" stroke="var(--bg)" stroke-width="1.5"/>`;
+    html += `</g>`;
+  }
+
+  // Pass 2: labels — small, collision-aware
+  const labels = placeLabels(positions);
+  for (const l of labels) {
+    const farFromDot = Math.abs(l.lx - l.p.cx) > 12 || Math.abs(l.ly - l.p.cy) > 10;
+    if (farFromDot) {
+      html += `<line x1="${l.p.cx.toFixed(1)}" y1="${l.p.cy.toFixed(1)}" x2="${l.lx.toFixed(1)}" y2="${(l.ly - 3).toFixed(1)}" stroke="${l.p.color}" stroke-opacity="0.18" stroke-width="0.6"/>`;
+    }
+    html += `<text x="${l.lx.toFixed(1)}" y="${l.ly.toFixed(1)}" font-size="8" font-weight="500" font-family="Inter,system-ui,sans-serif" fill="${l.p.color}" fill-opacity="0.88" text-anchor="${l.anchor}" pointer-events="none">${l.p.ticker}</text>`;
+  }
+
+  layer.innerHTML = html;
+  document.querySelectorAll('.sectorDot').forEach(g => {
+    const slug = g.getAttribute('data-slug');
+    g.addEventListener('click',      ()  => openDrawer(slug));
+    g.addEventListener('mouseenter', e   => showTooltip(slug, e));
+    g.addEventListener('mousemove',  e   => positionTooltip(e));
+    g.addEventListener('mouseleave', ()  => hideTooltip());
+  });
+}
+
+function renderRanking() {
+  const tbl = document.getElementById('rankTable');
+  const maxScore = Math.max(...SECTORS.map(s => +s.composite || 0)) || 100;
+  let html = '';
+  for (const s of SECTORS) {
+    const color = SECTOR_HEX[s.sector_slug] || '#7D93AD';
+    const barPct = Math.round(((+s.composite || 0) / maxScore) * 100);
+    const quad = (s.quadrant || 'lagging').toLowerCase();
+    const quadLabel = quad.charAt(0).toUpperCase() + quad.slice(1);
+    html += `<div class="rank-row" data-slug="${s.sector_slug}">
+      <div class="rank-no">${s.rank}</div>
+      <div class="rank-dot" style="background:${color}"></div>
+      <div class="rank-info">
+        <div class="nm">${SECTOR_NAMES[s.sector_slug] || s.sector_slug}</div>
+        <div class="tk">${s.ticker}</div>
+      </div>
+      <div class="rank-bar-wrap"><div class="rank-bar" style="width:${barPct}%;background:${color}"></div></div>
+      <div class="rank-val" style="color:${color}">${s.composite}</div>
+      <div class="rank-badge ${quad}">${quadLabel}</div>
+    </div>`;
+  }
+  tbl.innerHTML = html;
+  tbl.querySelectorAll('.rank-row[data-slug]').forEach(r => {
+    r.addEventListener('click', () => openDrawer(r.getAttribute('data-slug')));
+  });
+}
+
+function updateHover(slug) {
+  const s = SECTORS.find(x => x.sector_slug === slug);
+  if (!s) return;
+  document.getElementById('hoverStrip').style.display = 'flex';
+  document.getElementById('hsTicker').textContent = s.ticker;
+  document.getElementById('hsName').textContent = SECTOR_NAMES[slug];
+  document.getElementById('hsRs').textContent = (+s.rs).toFixed(1);
+  document.getElementById('hsMom').textContent = (+s.momentum).toFixed(1);
+  document.getElementById('hsScore').textContent = `${s.composite}/100`;
+  const v = s.stock_flow_net_20d_usd ?? 0;
+  const flowEl = document.getElementById('hsFlow');
+  flowEl.className = 'val ' + (v >= 0 ? 'pos' : 'neg');
+  flowEl.textContent = fmtFlow(v);
+}
+
+async function openDrawer(slug) {
+  const s = SECTORS.find(x => x.sector_slug === slug);
+  if (!s) return;
+  const color = SECTOR_HEX[slug] || '#7D93AD';
+  document.getElementById('dName').textContent = SECTOR_NAMES[slug];
+  document.getElementById('dTicker').textContent = s.ticker;
+  document.getElementById('dScore').textContent = s.composite;
+  const dEl = document.getElementById('dDelta');
+  const sym = s.composite_delta_1w > 0 ? '▲' : (s.composite_delta_1w < 0 ? '▼' : '─');
+  dEl.textContent = `${sym} ${Math.abs(s.composite_delta_1w)} this week`;
+  dEl.className = 'score-delta ' + (s.composite_delta_1w > 0 ? 'pos' : (s.composite_delta_1w < 0 ? 'neg' : ''));
+  const qb = document.getElementById('dQuadrant');
+  qb.textContent = s.quadrant;
+  qb.className = 'quadrant-badge ' + s.quadrant;
+  document.getElementById('drawerEdge').style.background = color;
+
+  renderMiniMap(slug);
+  renderEtfFlow(s);
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawer').setAttribute('aria-hidden', 'false');
+  document.getElementById('scrim').classList.add('open');
+  document.getElementById('twoPane').classList.add('dim');
+
+  const [agg, subs, cons, narr] = await Promise.all([
+    api(`/sector_rotation_stock_flow_aggregate?date=eq.${LATEST_DATE}&sector_slug=eq.${slug}`),
+    api(`/sector_rotation_subsector?date=eq.${LATEST_DATE}&parent_sector_slug=eq.${slug}&order=ticker.asc`),
+    api(`/sector_rotation_constituents?date=eq.${LATEST_DATE}&sector_slug=eq.${slug}&order=rank.asc&limit=5`),
+    api(`/sector_rotation_narrative?date=eq.${LATEST_DATE}&sector_slug=eq.${slug}`),
+  ]);
+
+  const a = agg[0];
+  const netEl = document.getElementById('dStockNet');
+  if (a) {
+    netEl.textContent = fmtFlow(a.stock_flow_net_20d_usd);
+    netEl.className = 'val ' + (a.stock_flow_net_20d_usd >= 0 ? 'pos' : 'neg');
+    document.getElementById('dStockIn').textContent  = fmtFlow(a.stock_flow_gross_in_20d_usd);
+    document.getElementById('dStockOut').textContent = '−' + fmtFlow(a.stock_flow_gross_out_20d_usd).replace(/^[+−]/,'');
+    const pct = Math.round((a.stock_flow_breadth_pct || 0) * 100);
+    document.getElementById('dBreadthPct').textContent = pct + '%';
+    document.getElementById('dBreadthPct').className = 'pct ' + (pct >= 50 ? 'pos' : 'neg');
+    document.getElementById('dBreadthDesc').textContent =
+      `of ${SECTOR_NAMES[slug]} stocks had net implied inflow over 20 trading days (${a.stock_flow_breadth_count} of ${a.constituent_total} constituents).`;
+    document.getElementById('dBreadthFill').style.width = pct + '%';
+  } else {
+    netEl.textContent = '—';
+  }
+
+  const subStrip = document.getElementById('subStrip');
+  if (subs.length === 0) {
+    document.getElementById('subsectorSection').style.display = 'none';
+  } else {
+    document.getElementById('subsectorSection').style.display = 'block';
+    const arrowMap = { double_up: '▲ ▲', up: '▲', flat: '─', down: '▼', double_down: '▼ ▼' };
+    subStrip.innerHTML = subs.map(s => {
+      const rcls = (s.return_1w ?? 0) >= 0 ? 'pos' : 'neg';
+      const retStr = ((s.return_1w ?? 0) * 100).toFixed(1) + '%';
+      return `<div class="sub-card">
+        <div class="nm">${s.display_name || s.ticker}</div>
+        <div class="ret ${rcls}">${(s.return_1w ?? 0) >= 0 ? '+' : ''}${retStr}</div>
+        <div class="arrows">${arrowMap[s.momentum_arrow] || '—'}</div>
+      </div>`;
+    }).join('');
+  }
+
+  const cb = document.getElementById('constituentsBody');
+  cb.innerHTML = cons.map(c => {
+    const rcls = (c.return_1w ?? 0) >= 0 ? 'pos' : 'neg';
+    const fcls = (c.stock_flow_net_20d_usd ?? 0) >= 0 ? 'pos' : 'neg';
+    const enc  = encodeURIComponent(c.ticker);
+    return `<div class="const-item">
+      <div class="const-row">
+        <div class="tk">${c.ticker}</div>
+        <div class="nm-cell">${c.name || c.ticker}</div>
+        <div class="ret ${rcls}">${(c.return_1w ?? 0) >= 0 ? '+' : ''}${((c.return_1w ?? 0) * 100).toFixed(1)}%</div>
+        <div class="wt">${((c.weight ?? 0) * 100).toFixed(1)}%</div>
+        <div class="flow ${fcls}">${fmtFlow(c.stock_flow_net_20d_usd)}</div>
+        <div class="chev" onclick="toggleConstActions(this)">▸</div>
+      </div>
+      <div class="const-actions">
+        <a class="ca-btn chart" href="/charts?ticker=${enc}" target="_blank">📈 Chart</a>
+        <a class="ca-btn trade" href="/charts?ticker=${enc}&panel=vizstudio&tab=tradeplan" target="_blank">📋 Plan a Trade</a>
+        <button class="ca-btn wl" onclick="addToWatchlist('${c.ticker}', this)">＋ Watchlist</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('dNarrative').textContent = narr[0]?.narrative_text || 'Narrative not yet generated for this date.';
+}
+
+function closeDrawer() {
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawer').setAttribute('aria-hidden', 'true');
+  document.getElementById('scrim').classList.remove('open');
+  document.getElementById('twoPane').classList.remove('dim');
+}
+
+function renderMiniMap(highlightSlug) {
+  const svg = document.getElementById('miniMap');
+  const W = 400, H = 130, pad = 8;
+  const px0 = pad, px1 = W - pad, py0 = pad, py1 = H - pad;
+  const RNG = 24; // 88..112
+  const rsToMx  = rs => px0 + (Math.max(88, Math.min(112, stretchAxis(+rs))) - 88) / RNG * (px1 - px0);
+  const momToMy = m  => py0 + (112 - Math.max(88, Math.min(112, stretchAxis(+m)))) / RNG * (py1 - py0);
+  let html = '';
+  html += `<rect x="${px0}" y="${py0}" width="${(px1-px0)/2}" height="${(py1-py0)/2}" fill="var(--q-improving)"/>`;
+  html += `<rect x="${(px0+px1)/2}" y="${py0}" width="${(px1-px0)/2}" height="${(py1-py0)/2}" fill="var(--q-leading)"/>`;
+  html += `<rect x="${px0}" y="${(py0+py1)/2}" width="${(px1-px0)/2}" height="${(py1-py0)/2}" fill="var(--q-lagging)"/>`;
+  html += `<rect x="${(px0+px1)/2}" y="${(py0+py1)/2}" width="${(px1-px0)/2}" height="${(py1-py0)/2}" fill="var(--q-weakening)"/>`;
+  html += `<line x1="${px0}" y1="${(py0+py1)/2}" x2="${px1}" y2="${(py0+py1)/2}" stroke="var(--border2)" stroke-dasharray="2 3"/>`;
+  html += `<line x1="${(px0+px1)/2}" y1="${py0}" x2="${(px0+px1)/2}" y2="${py1}" stroke="var(--border2)" stroke-dasharray="2 3"/>`;
+  // Background dots first
+  for (const s of SECTORS) {
+    if (s.sector_slug === highlightSlug) continue;
+    const color = SECTOR_HEX[s.sector_slug] || '#7D93AD';
+    const cx = rsToMx(+s.rs), cy = momToMy(+s.momentum);
+    html += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2" fill="${color}" opacity="0.22"/>`;
+  }
+  // Highlighted sector tail + dot on top
+  const me = SECTORS.find(s => s.sector_slug === highlightSlug);
+  if (me) {
+    const color = SECTOR_HEX[highlightSlug] || '#7D93AD';
+    const hist  = HISTORY[highlightSlug] || [];
+    const cur   = { rs: +me.rs, momentum: +me.momentum };
+    const trail = [...hist, cur].map(p => ({ x: rsToMx(+p.rs), y: momToMy(+p.momentum) }));
+    const n = trail.length;
+    if (n >= 2) {
+      for (let i = 0; i < n - 1; i++) {
+        const frac = (i + 1) / (n - 1);
+        const op  = (0.15 + frac * 0.65).toFixed(2);
+        const sw  = (0.6  + frac * 0.6).toFixed(2);
+        const seg = catmullRomPath([trail[i], trail[i + 1]]);
+        html += `<path d="${seg}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-opacity="${op}" stroke-linecap="round"/>`;
+      }
+    }
+    const cx = rsToMx(+me.rs), cy = momToMy(+me.momentum);
+    html += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6" fill="${color}" fill-opacity="0.12"/>`;
+    html += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="${color}" stroke="#06080E" stroke-width="1.2"/>`;
+  }
+  svg.innerHTML = html;
+}
+
+document.getElementById('btnClose').addEventListener('click', closeDrawer);
+document.getElementById('scrim').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+// Mount shared header + footer
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.SVHeader) {
+    SVHeader.mount({ activeTab: 'rotation', onSignOut: () => location.href = '/', onTickerSelect: sym => location.href = `/charts?ticker=${encodeURIComponent(sym)}` });
+    SVHeader.setUser({ initials: 'SV', tier: 'free' });
+  }
+  if (window.SVFooter) SVFooter.mount();
+});
+
+(async function init() {
+  try {
+    await loadData();
+    document.getElementById('mapStatus').style.display = 'none';
+    document.getElementById('mapSvg').style.display = 'block';
+    renderMap();
+    renderRanking();
+    document.getElementById('asOfLabel').textContent = `Data as of ${LATEST_DATE}`;
+    document.getElementById('phaseTag').style.display = 'inline-flex';
+    document.getElementById('dateLabel').textContent = `Week ending ${LATEST_DATE}`;
+    document.getElementById('rankSub').textContent = LATEST_DATE;
+  } catch (e) {
+    console.error(e);
+    document.getElementById('mapStatus').className = 'error-box';
+    document.getElementById('mapStatus').textContent = 'Failed to load rotation data — ' + e.message;
+  }
+})();
+</script>
+</body>
+</html>

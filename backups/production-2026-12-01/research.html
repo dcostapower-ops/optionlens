@@ -1,0 +1,1594 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Research — StockVizor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/sv-helpers.js"></script>
+<script defer src="/hint-engine.js"></script>
+
+<!-- AUTH GATE — for anonymous users we still render macro + sector reports.
+     Watchlist + per-stock reports require login. -->
+<style>
+:root{
+  --bg:#06080E;--bg2:#090C18;--bg3:#0F1525;--panel:#07090F;
+  --border:#192335;--border2:#283A52;
+  --text:#E2EAF4;--text2:#7D93AD;--text3:#3E5672;
+  --bull:#14B8A6;--bear:#F43F5E;--accent:#38BDF8;--prem:#FBBF24;
+  --bg-surface:#0A1018;--text-primary:#F5F5F4;--text-secondary:#94A3B8;--text-muted:#64748B;
+  --border-subtle:#1E2A42;--border-accent:#2D3F5F;
+  --accent-bull:#14B8A6;--accent-bear:#F43F5E;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-size:13px;height:100vh;overflow:hidden}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--bull)}
+
+#app{
+  display:flex;flex-direction:column;
+  margin-top:120px;height:calc(100vh - 120px);
+}
+
+/* ── 3-col workspace ─────────────────────────────────────────────────── */
+.res-workspace{
+  display:flex;
+  max-width:1440px;
+  width:100%;
+  margin:0 auto;
+  padding:16px 0 0;
+  gap:0;
+  height:100%;
+}
+.res-left{
+  width:224px;flex-shrink:0;padding:0 12px;
+  overflow-y:auto;
+}
+.res-center{
+  flex:1;min-width:0;padding:0 16px;
+  overflow-y:auto;
+}
+.res-right{
+  width:288px;flex-shrink:0;padding:0 12px;
+  overflow-y:auto;
+}
+@media (max-width: 1180px){ .res-right{ display:none; } }
+@media (max-width: 820px){ .res-left{ display:none; } .res-center{padding:0 14px;} }
+
+/* ── shared card (matches Comfortable dashboard: flat bg-surface) ─── */
+.r-card{
+  background:var(--bg-surface);
+  border:1px solid var(--border-subtle);
+  border-radius:8px;padding:16px;
+  margin-bottom:12px;
+}
+.r-card-hd{
+  display:flex;align-items:center;gap:8px;
+  font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+  font-weight:600;color:var(--text-secondary);
+  margin-bottom:12px;
+}
+.r-card-hd .ms{font-size:14px;color:var(--text-secondary)}
+
+/* ── inline macro title / summary inside macro card ─────────────── */
+.r-macro-title{
+  font-size:18px;font-weight:700;letter-spacing:-.005em;
+  color:var(--text-primary);line-height:1.3;
+  margin-bottom:8px;
+}
+.r-macro-summary{
+  font-size:13px;color:#CBD5E1;line-height:1.6;
+  padding-bottom:14px;margin-bottom:14px;
+  border-bottom:1px solid var(--border-subtle);
+}
+.r-macro-meta{
+  display:flex;align-items:center;gap:8px;
+  font-size:10px;color:var(--text-muted);
+  letter-spacing:.05em;text-transform:uppercase;
+  margin-bottom:8px;
+}
+.r-macro-meta .dot{
+  width:5px;height:5px;border-radius:50%;background:var(--bull);
+  box-shadow:0 0 6px var(--bull);animation:pulse 2.4s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── markdown body ──────────────────────────────────────────────────── */
+.r-md{font-size:13.5px;color:#CBD5E1;line-height:1.75;}
+.r-md p{margin-bottom:14px;}
+.r-md p:last-child{margin-bottom:0;}
+.r-md b,.r-md strong{color:var(--text-primary);font-weight:700;}
+.r-md i,.r-md em{color:var(--text-primary);font-style:italic;}
+.r-md a{color:var(--accent);text-decoration:none;}
+.r-md a:hover{text-decoration:underline;}
+
+/* ── chart embed ────────────────────────────────────────────────────── */
+.r-chart{
+  background:linear-gradient(180deg,#070A12 0%,#04060C 100%);
+  border:1px solid var(--border-subtle);
+  border-radius:8px;
+  padding:14px 16px 10px;
+  margin:16px 0;
+  position:relative;
+  transition:border-color .2s;
+}
+.r-chart:hover{border-color:var(--border-accent);}
+.r-chart-title{font-size:13px;font-weight:700;color:var(--text-primary);margin-bottom:4px;letter-spacing:-.005em;}
+.r-chart-desc{font-size:11.5px;color:var(--text-muted);margin-bottom:10px;line-height:1.55;}
+.r-chart canvas{display:block;width:100%;height:200px;}
+
+/* ── images grid (only renders when real img URLs are present) ──── */
+.r-images{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0;
+}
+@media (max-width: 720px){.r-images{grid-template-columns:1fr;}}
+.r-image-tile{
+  aspect-ratio:4/3;background:#060912;
+  border:1px solid var(--border-subtle);
+  border-radius:6px;overflow:hidden;
+}
+.r-image-tile img{width:100%;height:100%;object-fit:cover;display:block;}
+
+/* ── sources ─────────────────────────────────────────────────────────── */
+.r-sources{margin-top:18px;padding-top:14px;border-top:1px dashed var(--border-subtle);}
+.r-sources-title{font-size:10px;color:var(--text-muted);letter-spacing:.1em;text-transform:uppercase;font-weight:700;margin-bottom:6px;}
+.r-sources ul{list-style:none;}
+.r-sources li{font-size:11.5px;color:var(--text-secondary);line-height:1.55;padding-left:14px;position:relative;}
+.r-sources li::before{content:'·';position:absolute;left:4px;color:var(--prem);}
+
+/* ── placeholder card ─────────────────────────────────────────────── */
+.r-placeholder{
+  text-align:center;padding:32px 24px;
+  color:var(--text-muted);
+  background:rgba(15,23,41,0.3);
+  border:1px dashed var(--border-subtle);
+  border-radius:10px;
+}
+.r-placeholder-icon{font-size:36px;margin-bottom:8px;}
+.r-placeholder-title{font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;}
+.r-placeholder-text{font-size:11.5px;line-height:1.5;}
+
+/* ── left rail watchlist (uses data-vw-container — same as Comfortable) ── */
+.lh-title{font-size:11px;font-weight:700;color:var(--text-secondary);letter-spacing:.1em;text-transform:uppercase;}
+.lh-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding:0 2px;}
+.lh-count{font-size:10px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;}
+.lh-empty{font-size:11px;color:var(--text-muted);text-align:center;padding:14px 0;}
+.lh-add{
+  width:100%;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  background:rgba(15,23,41,.5);
+  border:1px solid var(--border-subtle);
+  border-radius:6px;padding:8px 12px;color:var(--text-secondary);
+  font-size:11px;cursor:pointer;margin-bottom:12px;
+  transition:all .12s;
+}
+.lh-add:hover{border-color:var(--bull);color:var(--bull);}
+
+/* watchlist rows in research left rail */
+.lh-bucket{margin-bottom:8px;}
+.lh-bucket-hd{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 6px;font-size:10px;color:var(--text-muted);
+  letter-spacing:.06em;text-transform:uppercase;font-weight:600;
+  cursor:pointer;list-style:none;outline:none;user-select:none;
+}
+.lh-bucket-hd::-webkit-details-marker{display:none;}
+.lh-bucket-hd::before{
+  content:'▸';color:var(--text-muted);transition:transform .15s;
+  display:inline-block;width:8px;font-size:9px;
+}
+.lh-bucket[open] > .lh-bucket-hd::before{transform:rotate(90deg);}
+.lh-bucket-hd .lh-cnt{margin-left:auto;color:var(--text-muted);font-family:'JetBrains Mono',monospace;}
+.lh-bucket-hd .dot{width:6px;height:6px;border-radius:50%;}
+.lh-tk{
+  display:flex;align-items:center;gap:6px;
+  padding:6px 8px;margin:2px 0;border-radius:6px;
+  font-size:11.5px;color:var(--text-secondary);cursor:pointer;
+  border:1px solid transparent;transition:all .1s;
+}
+.lh-tk:hover{background:rgba(20,184,166,.06);border-color:var(--border-subtle);}
+.lh-tk-left{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+.lh-tk-sym{
+  font-family:'JetBrains Mono',monospace;font-weight:700;
+  color:var(--text-primary);font-size:11.5px;letter-spacing:.02em;
+}
+.lh-tk-pct{font-size:10px;font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;}
+.lh-tk-pct.bull{color:var(--accent-bull);}
+.lh-tk-pct.bear{color:var(--accent-bear);}
+.lh-tk-pct.flat{color:var(--text-muted);}
+.lh-tk-spark{width:42px;height:18px;flex-shrink:0;}
+.lh-tk-price{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;
+  color:var(--text-primary);font-variant-numeric:tabular-nums;
+  min-width:42px;text-align:right;
+}
+.lh-tk-dot{
+  width:5px;height:5px;border-radius:50%;
+  background:var(--bull);box-shadow:0 0 4px rgba(20,184,166,.5);
+  margin-left:2px;flex-shrink:0;
+}
+
+/* ── MODAL ─────────────────────────────────────────────────────────── */
+.r-modal-backdrop{
+  position:fixed;inset:0;z-index:200;
+  background:rgba(3,5,10,.78);backdrop-filter:blur(6px);
+  display:none;align-items:flex-start;justify-content:center;
+  padding:128px 20px 20px;
+  animation:r-fade .18s ease;
+}
+.r-modal-backdrop.open{display:flex;}
+@keyframes r-fade{from{opacity:0}to{opacity:1}}
+.r-modal{
+  width:100%;max-width:760px;max-height:calc(100vh - 148px);
+  background:var(--bg-surface);
+  border:1px solid var(--border-accent);
+  border-radius:12px;
+  display:flex;flex-direction:column;
+  box-shadow:0 24px 60px rgba(0,0,0,.5);
+  overflow:hidden;
+  animation:r-slide .22s ease;
+}
+@keyframes r-slide{from{transform:translateY(-6px);opacity:.5}to{transform:translateY(0);opacity:1}}
+.r-modal-hd{
+  display:flex;align-items:flex-start;gap:12px;
+  padding:18px 22px 14px;
+  border-bottom:1px solid var(--border-subtle);
+  flex-shrink:0;
+}
+.r-modal-hd-text{flex:1;min-width:0;}
+.r-modal-eyebrow{
+  font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--text-muted);font-weight:600;margin-bottom:4px;
+  display:flex;align-items:center;gap:6px;
+}
+.r-modal-eyebrow .dot{width:5px;height:5px;border-radius:50%;background:var(--bull);box-shadow:0 0 6px var(--bull);}
+.r-modal-title{
+  font-size:18px;font-weight:700;color:var(--text-primary);
+  line-height:1.3;letter-spacing:-.005em;
+}
+.r-modal-close{
+  background:transparent;border:1px solid var(--border-subtle);
+  color:var(--text-secondary);
+  width:28px;height:28px;border-radius:6px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;transition:all .12s;font-size:14px;
+}
+.r-modal-close:hover{color:var(--text-primary);border-color:var(--border-accent);background:rgba(20,184,166,.05);}
+.r-modal-body{
+  flex:1;overflow-y:auto;
+  padding:18px 22px 22px;
+}
+.r-modal-summary{
+  font-size:14px;color:#CBD5E1;line-height:1.65;
+  padding-bottom:14px;margin-bottom:14px;
+  border-bottom:1px solid var(--border-subtle);
+}
+
+/* "Read more" call-to-action button */
+.r-read-btn{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:7px 14px;margin-top:12px;
+  background:rgba(20,184,166,.1);
+  border:1px solid rgba(20,184,166,.35);
+  border-radius:6px;
+  color:var(--accent-bull);
+  font-size:12px;font-weight:600;cursor:pointer;
+  transition:all .12s;
+}
+.r-read-btn:hover{background:rgba(20,184,166,.18);border-color:var(--accent-bull);}
+.r-read-btn .ms{font-size:14px;}
+
+/* Compact stock report row */
+.r-stock-row{
+  display:flex;align-items:center;gap:12px;
+  padding:11px 14px;border-radius:6px;
+  background:#060912;
+  border:1px solid var(--border-subtle);
+  margin-bottom:6px;cursor:pointer;
+  transition:all .12s;
+}
+.r-stock-row:hover{border-color:var(--border-accent);background:rgba(20,184,166,.04);}
+.r-stock-row-sym{
+  font-family:'JetBrains Mono',monospace;font-weight:700;
+  color:var(--text-primary);font-size:12px;min-width:46px;flex-shrink:0;
+}
+.r-stock-row-mid{flex:1;min-width:0;}
+.r-stock-row-title{
+  font-size:12.5px;color:var(--text-primary);font-weight:500;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.r-stock-row-sum{
+  font-size:11px;color:var(--text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  margin-top:2px;
+}
+.r-stock-row-cta{
+  font-size:10px;color:var(--accent-bull);
+  display:flex;align-items:center;gap:3px;flex-shrink:0;
+}
+.r-stock-row-cta .ms{font-size:14px;}
+
+/* ── stock report card ──────────────────────────────────────────────── */
+.r-stock-card{
+  background:#060912;
+  border:1px solid var(--border-subtle);
+  border-radius:6px;
+  margin-bottom:6px;
+  overflow:hidden;
+}
+.r-stock-card[open]{border-color:var(--border-accent);}
+.r-stock-summary{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 14px;cursor:pointer;
+  list-style:none;outline:none;
+  transition:background .12s;
+}
+.r-stock-summary:hover{background:rgba(20,184,166,.04);}
+.r-stock-summary::-webkit-details-marker{display:none;}
+.r-stock-summary::before{
+  content:'▸';color:var(--text-muted);
+  transition:transform .15s;display:inline-block;width:10px;
+}
+.r-stock-card[open] .r-stock-summary::before{transform:rotate(90deg);}
+.r-stock-sym{
+  font-family:'JetBrains Mono',monospace;font-weight:700;
+  color:var(--text-primary);font-size:12px;letter-spacing:.02em;
+  min-width:46px;
+}
+.r-stock-title{
+  flex:1;font-size:12.5px;color:var(--text-secondary);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.r-stock-meta{
+  font-size:10px;color:var(--text-muted);
+  font-family:'JetBrains Mono',monospace;
+}
+.r-stock-body{
+  padding:4px 14px 16px;
+  border-top:1px dashed var(--border-subtle);
+}
+.r-stock-summary-text{
+  font-size:12px;color:#CBD5E1;font-style:italic;
+  padding:10px 0 12px;border-bottom:1px dashed rgba(45,63,95,.4);
+  margin-bottom:10px;line-height:1.55;
+}
+.r-stock-pending{
+  display:flex;align-items:center;gap:12px;
+  padding:8px 14px;border-radius:6px;
+  background:rgba(15,23,41,.3);
+  border:1px dashed var(--border-subtle);
+  margin-bottom:6px;
+}
+.r-stock-pending-text{font-size:11px;color:var(--text-muted);font-style:italic;}
+
+/* ── sector reports card ────────────────────────────────────────────── */
+.r-sector-grid{
+  display:grid;gap:6px;
+}
+.r-sector-row{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 14px;border-radius:6px;
+  background:#060912;
+  border:1px solid var(--border-subtle);
+  cursor:pointer;transition:all .12s;
+}
+.r-sector-row:hover{border-color:var(--border-accent);background:rgba(20,184,166,.04);}
+.r-sector-dot{
+  width:8px;height:8px;border-radius:50%;flex-shrink:0;
+  background:var(--accent);
+}
+.r-sector-name{
+  font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--text-secondary);min-width:130px;flex-shrink:0;
+}
+.r-sector-mid{flex:1;min-width:0;}
+.r-sector-title{
+  font-size:12px;color:var(--text-primary);font-weight:500;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.r-sector-sum{
+  font-size:11px;color:var(--text-muted);margin-top:1px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.r-sector-cta{
+  font-size:10px;color:var(--accent-bull);
+  display:flex;align-items:center;gap:3px;flex-shrink:0;
+}
+.r-sector-cta .ms{font-size:14px;}
+
+/* Hero image in card preview */
+.r-hero-img{width:100%;height:160px;overflow:hidden;border-radius:6px;margin-bottom:12px;background:#0a0f1e}
+.r-hero-img img{width:100%;height:100%;object-fit:cover;display:block;border-radius:6px}
+/* Hero image inside modal (taller, full bleed) */
+.r-modal-hero{width:100%;height:220px;overflow:hidden;border-radius:8px;margin-bottom:18px;background:#060912}
+.r-modal-hero img{width:100%;height:100%;object-fit:cover;display:block;border-radius:8px}
+/* Row thumbnail — shared by sector rows and stock rows */
+.r-sector-thumb{width:52px;height:36px;object-fit:cover;border-radius:4px;flex-shrink:0;border:1px solid rgba(255,255,255,.08)}
+
+/* ── right rail Reading Tools card ─────────────────────────────────── */
+.r-tool-card{
+  background:var(--bg-surface);
+  border:1px solid var(--border-subtle);
+  border-radius:8px;padding:14px 16px;margin-bottom:12px;
+}
+.r-tool-title{
+  font-size:11px;color:var(--text-secondary);
+  letter-spacing:.08em;text-transform:uppercase;font-weight:600;
+  margin-bottom:8px;display:flex;align-items:center;gap:6px;
+}
+.r-tool-title .ms{font-size:14px;color:var(--text-secondary);}
+.r-tool-body{font-size:12px;color:#CBD5E1;line-height:1.55;}
+.r-tool-pill{
+  display:inline-block;padding:3px 9px;
+  background:rgba(20,184,166,.1);
+  border:1px solid rgba(20,184,166,.3);
+  border-radius:99px;font-size:10px;color:var(--bull);
+  margin-right:4px;
+}
+</style>
+</head>
+<body>
+
+<!-- ── SHARED HEADER ─────────────────────────────────────────── -->
+<div id="sv-hdr"></div>
+
+<div id="app">
+<div class="res-workspace">
+
+  <!-- LEFT: VizWatch (mirrors Comfortable via data-vw-container) -->
+  <aside class="res-left">
+    <div class="lh-row">
+      <span class="lh-title">My Watchlist</span>
+      <span class="lh-count" data-vw-count>—</span>
+    </div>
+    <button class="lh-add" onclick="window.location.href='/v'">
+      <span class="material-symbols-outlined" style="font-size:14px">add</span>Manage on dashboard
+    </button>
+    <div data-vw-container id="r-watchlist">
+      <div class="lh-empty">Loading…</div>
+    </div>
+  </aside>
+
+  <!-- CENTER: Macro + Stocks (compact cards; full reports open in modal) -->
+  <main class="res-center">
+
+    <!-- MACRO REPORT (compact card — title + summary + "Read full report" button) -->
+    <div class="r-card" id="r-macro-card">
+      <div class="r-card-hd">
+        <span class="material-symbols-outlined ms">public</span>
+        <span>Market Macro Report</span>
+        <span style="margin-left:auto;font-size:10px;color:var(--text-muted)" id="r-macro-status">Loading…</span>
+      </div>
+      <div id="r-macro-body">
+        <div class="r-placeholder">
+          <div class="r-placeholder-icon">⏳</div>
+          <div class="r-placeholder-title">Loading macro brief…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTOR REPORTS (public — always shown; hidden when empty) -->
+    <div class="r-card" id="r-sectors-card" style="display:none;">
+      <div class="r-card-hd">
+        <span class="material-symbols-outlined ms">donut_large</span>
+        <span>Sector Briefs</span>
+        <span style="margin-left:auto;font-size:10px;color:var(--text-muted)" id="r-sectors-status">Loading…</span>
+      </div>
+      <div id="r-sectors-body">
+        <div class="r-placeholder">
+          <div class="r-placeholder-icon">⏳</div>
+          <div class="r-placeholder-title">Loading sector briefs…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STOCK REPORTS (hidden until we have at least one report) -->
+    <div class="r-card" id="r-stocks-card" style="display:none;">
+      <div class="r-card-hd">
+        <span class="material-symbols-outlined ms">trending_up</span>
+        <span>Your Watchlist Reports</span>
+        <span style="margin-left:auto;font-size:10px;color:var(--text-muted)" id="r-stocks-status">—</span>
+      </div>
+      <div id="r-stocks-body"></div>
+    </div>
+
+  </main>
+
+  <!-- RIGHT: Reading tools / orientation -->
+  <aside class="res-right">
+    <div class="r-tool-card">
+      <div class="r-tool-title"><span class="material-symbols-outlined">schedule</span>Today's Refresh</div>
+      <div class="r-tool-body" id="r-tool-refresh">
+        Reports regenerate at <b>5 AM ET</b> each weekday. Major market-moving events trigger a mid-day amendment to just the Macro section.
+      </div>
+    </div>
+    <div class="r-tool-card">
+      <div class="r-tool-title"><span class="material-symbols-outlined">verified</span>Source</div>
+      <div class="r-tool-body">
+        <div style="font-size:11px;color:var(--text-muted)">All reports are AI-generated. Charts use real market data from our backend. Treat as research input, not financial advice.</div>
+      </div>
+    </div>
+    <div class="r-tool-card">
+      <div class="r-tool-title"><span class="material-symbols-outlined">help</span>How To Use</div>
+      <div class="r-tool-body">
+        Start with the <b>Macro Brief</b> for the day's big picture, then click any ticker in your watchlist to jump to its report.
+      </div>
+    </div>
+    <div class="r-tool-card">
+      <div class="r-tool-title"><span class="material-symbols-outlined">flag</span>Coverage</div>
+      <div class="r-tool-body">
+        Top <b>1,000</b> tickers by dollar volume are covered. Less-liquid names that don't yet have a report are silently queued for tomorrow's run.
+      </div>
+    </div>
+  </aside>
+
+</div>
+</div>
+
+<!-- ═══════════ MODAL — used for macro + stock full-content reads ═══════════ -->
+<div class="r-modal-backdrop" id="r-modal" onclick="if(event.target===this)closeModal()">
+  <div class="r-modal">
+    <div class="r-modal-hd">
+      <div class="r-modal-hd-text">
+        <div class="r-modal-eyebrow"><span class="dot"></span><span id="r-modal-eyebrow-text">—</span></div>
+        <div class="r-modal-title" id="r-modal-title">—</div>
+      </div>
+      <button class="r-modal-close" onclick="closeModal()" aria-label="Close">
+        <span class="material-symbols-outlined" style="font-size:18px">close</span>
+      </button>
+    </div>
+    <div class="r-modal-body" id="r-modal-body"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const SUPA_URL = 'https://hkamukkkkpqhdpcradau.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrYW11a2tra3BxaGRwY3JhZGF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwMDMxMzMsImV4cCI6MjA4OTU3OTEzM30.bvdk2U-oBW5bxF3uGqfdhXIZ8GdeGWmhJzUqPCC8tjY';
+const _sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+
+async function signOut() { await _sb.auth.signOut(); window.location.replace('/'); }
+function openTicker(sym) { if (sym) window.location.href = '/v?ticker=' + encodeURIComponent(sym); }
+
+// ───────────────────────────────────────────────────────────────────────────
+// MARKDOWN → HTML (super-minimal: paragraphs + bold + italic + links)
+// ───────────────────────────────────────────────────────────────────────────
+function mdToHtml(md) {
+  if (!md) return '';
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return md.split(/\n{2,}/).map(p => {
+    let s = esc(p.trim());
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    s = s.replace(/\*([^*]+)\*/g, '<i>$1</i>');
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\n/g, '<br>');
+    return `<p>${s}</p>`;
+  }).join('');
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// CHART RENDERER — programmatic canvas charts with real visual hierarchy
+//
+// Supported shapes (backward-compat with old single-series too):
+//   chart.data:    [{x, y}, ...]                  ← single series
+//   chart.series:  [{name, color?, data:[{x,y}]}] ← multi-series (line/area)
+// Bar charts may include special x-labels for reference lines:
+//   x: "Overbought" / "Oversold" / "Threshold (70)" / "Neutral (50)"
+//   → rendered as horizontal dashed reference line at that y value, NOT a bar.
+// ───────────────────────────────────────────────────────────────────────────
+
+const CHART_PALETTE = ['#14B8A6', '#F59E0B', '#A78BFA', '#F43F5E'];
+
+// Words in an x-label that should be treated as a threshold/reference line
+// instead of a data bar (so the AI's "Overbought (70)" entry becomes a line).
+const THRESHOLD_RX = /^(overbought|oversold|threshold|neutral|target|fed |guidance|baseline|average|mean|median)/i;
+
+function fmtY(v) {
+  const a = Math.abs(v);
+  if (a >= 1000)   return v.toFixed(0);
+  if (a >= 100)    return v.toFixed(1);
+  if (a >= 1)      return v.toFixed(2);
+  return v.toFixed(3);
+}
+
+function roundedTopBar(ctx, x, y, w, h, r) {
+  r = Math.min(r, w/2, h);
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+}
+
+// Smooth a polyline using cardinal-style Bézier interpolation
+function strokeSmooth(ctx, pts) {
+  if (pts.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] || p2;
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+  }
+  ctx.stroke();
+}
+
+function renderChart(canvas, chart) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.parentElement.clientWidth - 32;  // padding
+  const h = 200;
+  canvas.width  = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width  = w + 'px';
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  // Background gradient (very subtle, gives depth)
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, 'rgba(20,184,166,0.025)');
+  bgGrad.addColorStop(1, 'rgba(6,9,18,0)');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // ── Normalize input into series[] ───────────────────────────────────
+  let series = [];
+  if (Array.isArray(chart.series) && chart.series.length) {
+    series = chart.series.map((s, i) => ({
+      name:  s.name || '',
+      color: s.color || CHART_PALETTE[i % CHART_PALETTE.length],
+      data:  Array.isArray(s.data) ? s.data : [],
+    })).filter(s => s.data.length);
+  } else if (Array.isArray(chart.data) && chart.data.length) {
+    series = [{ name: '', color: CHART_PALETTE[0], data: chart.data }];
+  }
+  if (!series.length) {
+    ctx.fillStyle = '#3E5672';
+    ctx.font = '11px Inter,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('No data', w/2, h/2);
+    return;
+  }
+
+  const type = (chart.type || 'line').toLowerCase();
+  const padL = 44, padR = 16, padT = 18, padB = 26;
+  const cw = w - padL - padR, ch = h - padT - padB;
+
+  // ── BAR CHART branch ─────────────────────────────────────────────────
+  if (type === 'bar') {
+    const all = series[0].data;
+    // Split into actual bars vs threshold rows (named "Overbought" etc.)
+    const bars = [], thresholds = [];
+    for (const d of all) {
+      if (typeof d.x === 'string' && THRESHOLD_RX.test(d.x)) thresholds.push(d);
+      else bars.push(d);
+    }
+    if (!bars.length) return;
+    const ys = bars.map(d => +d.y).filter(Number.isFinite);
+    const allYs = ys.concat(thresholds.map(t => +t.y).filter(Number.isFinite));
+    const yMaxRaw = Math.max(...allYs);
+    const yMinRaw = Math.min(0, ...allYs);
+    // pad the top a touch so bar labels don't clip
+    const yMax = yMaxRaw + (yMaxRaw - yMinRaw) * 0.12;
+    const yMin = yMinRaw;
+    const yRng = (yMax - yMin) || 1;
+    const yToPx = v => padT + (1 - (v - yMin) / yRng) * ch;
+
+    // grid
+    ctx.strokeStyle = 'rgba(30,42,66,.5)';
+    ctx.lineWidth = 1;
+    ctx.font = '9px JetBrains Mono, monospace';
+    ctx.fillStyle = '#64748B';
+    ctx.textAlign = 'right';
+    for (let i = 0; i <= 4; i++) {
+      const v = yMax - (i / 4) * yRng;
+      const yPx = yToPx(v);
+      ctx.beginPath(); ctx.moveTo(padL, yPx); ctx.lineTo(w - padR, yPx); ctx.stroke();
+      ctx.fillText(fmtY(v), padL - 6, yPx + 3);
+    }
+
+    // Bars — color-coded by rank (low→high) so the eye latches on
+    const yMaxAbs = Math.max(...ys);
+    const yMinAbs = Math.min(...ys);
+    const bw = (cw / bars.length) * 0.62;
+    bars.forEach((d, i) => {
+      const v = +d.y;
+      const x = padL + (i + 0.5) * (cw / bars.length) - bw/2;
+      const yTop = yToPx(v);
+      const yBot = yToPx(yMin);
+      const barH = Math.max(2, yBot - yTop);
+
+      // Heat color by relative position
+      const norm = (v - yMinAbs) / ((yMaxAbs - yMinAbs) || 1);
+      // 0 → cool teal, 1 → warm amber, in between blend
+      const c1 = { r:14,  g:184, b:166 };  // teal
+      const c2 = { r:245, g:158, b:11  };  // amber
+      const r = Math.round(c1.r + (c2.r - c1.r) * norm);
+      const g = Math.round(c1.g + (c2.g - c1.g) * norm);
+      const b = Math.round(c1.b + (c2.b - c1.b) * norm);
+      const top  = `rgba(${r},${g},${b},0.95)`;
+      const bot  = `rgba(${r},${g},${b},0.35)`;
+      const grad = ctx.createLinearGradient(0, yTop, 0, yBot);
+      grad.addColorStop(0, top);
+      grad.addColorStop(1, bot);
+
+      ctx.fillStyle = grad;
+      roundedTopBar(ctx, x, yTop, bw, barH, 4);
+      ctx.fill();
+
+      // top accent line for crispness
+      ctx.strokeStyle = `rgba(${r},${g},${b},1)`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 1, yTop);
+      ctx.lineTo(x + bw - 1, yTop);
+      ctx.stroke();
+
+      // Value label above bar
+      ctx.fillStyle = '#F5F5F4';
+      ctx.font = '600 10px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(fmtY(v), x + bw/2, yTop - 5);
+
+      // X label
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '10px Inter, sans-serif';
+      const label = String(d.x ?? '').slice(0, 12);
+      ctx.fillText(label, x + bw/2, h - 8);
+    });
+
+    // Threshold reference lines on top of bars
+    thresholds.forEach(t => {
+      const v = +t.y;
+      if (!Number.isFinite(v)) return;
+      const yPx = yToPx(v);
+      const isHi = /overbought|threshold \(7|target|fed/i.test(String(t.x));
+      const lineColor = isHi ? '#F43F5E' : '#14B8A6';
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, yPx);
+      ctx.lineTo(w - padR, yPx);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Label pill at the right edge
+      const lbl = `${t.x} ${fmtY(v)}`;
+      ctx.font = '600 9px Inter, sans-serif';
+      const tw = ctx.measureText(lbl).width + 10;
+      ctx.fillStyle = lineColor;
+      ctx.beginPath();
+      ctx.roundRect(w - padR - tw, yPx - 8, tw, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = '#06080E';
+      ctx.textAlign = 'center';
+      ctx.fillText(lbl, w - padR - tw/2, yPx + 2);
+    });
+    return;
+  }
+
+  // ── LINE / AREA branch (single or multi-series) ────────────────────
+  // Compute combined y-range across all series + global x list
+  const allYs = [];
+  for (const s of series) for (const d of s.data) {
+    const v = +d.y; if (Number.isFinite(v)) allYs.push(v);
+  }
+  if (allYs.length < 2) return;
+  const yMin = Math.min(...allYs);
+  const yMax = Math.max(...allYs);
+  const pad  = (yMax - yMin) * 0.08 || 1;
+  const yLo  = yMin - pad, yHi = yMax + pad;
+  const yRng = (yHi - yLo) || 1;
+  const yToPx = v => padT + (1 - (v - yLo) / yRng) * ch;
+
+  // Use first series' x-axis labels as the master timeline
+  const masterData = series[0].data;
+  const N = masterData.length;
+  const xToPx = i => padL + (N === 1 ? cw/2 : (i / (N - 1)) * cw);
+
+  // grid
+  ctx.strokeStyle = 'rgba(30,42,66,.5)';
+  ctx.lineWidth = 1;
+  ctx.font = '9px JetBrains Mono, monospace';
+  ctx.fillStyle = '#64748B';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const v = yHi - (i / 4) * yRng;
+    const yPx = yToPx(v);
+    ctx.beginPath(); ctx.moveTo(padL, yPx); ctx.lineTo(w - padR, yPx); ctx.stroke();
+    ctx.fillText(fmtY(v), padL - 6, yPx + 3);
+  }
+
+  // x labels (first / mid / last)
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '10px Inter, sans-serif';
+  if (N > 0) {
+    ctx.fillText(String(masterData[0].x ?? ''), xToPx(0), h - 8);
+    if (N >= 3) ctx.fillText(String(masterData[Math.floor(N/2)].x ?? ''), xToPx(Math.floor(N/2)), h - 8);
+    if (N >= 2) ctx.fillText(String(masterData[N-1].x ?? ''), xToPx(N-1), h - 8);
+  }
+
+  // Each series: area fill (if 'area' or single-series line over wide range), then smooth stroke
+  series.forEach((s, sIdx) => {
+    const color = s.color;
+    const rgbMatch = color.match(/^#([0-9a-f]{6})$/i);
+    let r = 20, g = 184, b = 166;
+    if (rgbMatch) {
+      r = parseInt(rgbMatch[1].slice(0,2),16);
+      g = parseInt(rgbMatch[1].slice(2,4),16);
+      b = parseInt(rgbMatch[1].slice(4,6),16);
+    }
+    const pts = s.data.map((d, i) => ({
+      x: xToPx(i),
+      y: yToPx(+d.y),
+      v: +d.y,
+      raw: d,
+    })).filter(p => Number.isFinite(p.y));
+    if (pts.length < 2) return;
+
+    // Gradient area fill (only for area type OR the first/only series on line charts)
+    const wantArea = (type === 'area') || (type === 'line' && series.length === 1);
+    if (wantArea) {
+      const fillGrad = ctx.createLinearGradient(0, padT, 0, padT + ch);
+      fillGrad.addColorStop(0,  `rgba(${r},${g},${b},0.32)`);
+      fillGrad.addColorStop(1,  `rgba(${r},${g},${b},0.0)`);
+      ctx.fillStyle = fillGrad;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, padT + ch);
+      // Smooth path for fill
+      const tmpFill = pts.slice();
+      ctx.lineTo(tmpFill[0].x, tmpFill[0].y);
+      for (let i = 0; i < tmpFill.length - 1; i++) {
+        const p0 = tmpFill[i - 1] || tmpFill[i];
+        const p1 = tmpFill[i];
+        const p2 = tmpFill[i + 1];
+        const p3 = tmpFill[i + 2] || p2;
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+      }
+      ctx.lineTo(pts[pts.length-1].x, padT + ch);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Stroke smooth line with subtle glow
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = `rgba(${r},${g},${b},0.55)`;
+    ctx.shadowBlur = 6;
+    strokeSmooth(ctx, pts);
+    ctx.shadowBlur = 0;
+
+    // End-point bullet + value callout (only for last series of multi, or single series)
+    const last = pts[pts.length - 1];
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(${r},${g},${b},0.18)`;
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Value pill on the right
+    const lbl = fmtY(last.v);
+    ctx.font = '600 10px JetBrains Mono, monospace';
+    const tw = ctx.measureText(lbl).width + 10;
+    const pillX = Math.min(last.x + 8, w - padR - tw);
+    const pillY = Math.max(padT + 8, last.y - 8);
+    ctx.fillStyle = color;
+    if (ctx.roundRect) {
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY - 7, tw, 14, 7);
+      ctx.fill();
+    } else {
+      ctx.fillRect(pillX, pillY - 7, tw, 14);
+    }
+    ctx.fillStyle = '#06080E';
+    ctx.textAlign = 'center';
+    ctx.fillText(lbl, pillX + tw/2, pillY + 3);
+  });
+
+  // Legend (only when multi-series)
+  if (series.length > 1) {
+    let lx = padL + 4, ly = padT - 4;
+    ctx.font = '600 10px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    series.forEach(s => {
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.arc(lx + 4, ly - 4, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#CBD5E1';
+      const name = String(s.name || '').slice(0, 28);
+      ctx.fillText(name, lx + 12, ly);
+      lx += ctx.measureText(name).width + 28;
+    });
+  }
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// ── Admin: Leonardo image generation pipeline ─────────────────────────────
+// 1. Calls Worker to auth-check + verify report exists → {started:true}
+// 2. Calls Supabase edge function DIRECTLY from browser (avoids Cloudflare
+//    fire-and-forget cancellation — browser keeps the connection alive for 120s)
+// 3. Polls the DB endpoint every 5 s until images appear.
+async function _runImageGen(payload, statusEl, onDone) {
+  const { data: { session } } = await _sb.auth.getSession();
+  const token = session?.access_token;
+  if (!token) { statusEl.textContent = 'Not signed in.'; return; }
+  const hdr = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+
+  // Step 1: Auth-validate via Worker (checks admin + report exists)
+  statusEl.textContent = '✦ Validating…';
+  try {
+    const r = await fetch('/api/research/start-image-gen', { method: 'POST', headers: hdr, body: JSON.stringify(payload) });
+    const j = await r.json();
+    if (!r.ok) { statusEl.textContent = `Error: ${j.error || r.status}`; return; }
+  } catch (e) { statusEl.textContent = `Network error: ${e.message}`; return; }
+
+  // Step 2: Call the edge function directly from the browser.
+  // The browser keeps the TCP connection alive for the full 120s generation time
+  // (unlike Cloudflare Workers which may cancel outgoing fire-and-forget fetches).
+  statusEl.textContent = '✦ Sending to Leonardo…';
+  const { type, report_date, sector, ticker, force } = payload;
+  const efParams = new URLSearchParams({ type, report_date: report_date || '' });
+  if (sector) efParams.set('sector', sector);
+  if (ticker) efParams.set('ticker', ticker);
+  if (force)  efParams.set('force', '1');
+  // Don't await — let the browser maintain the connection in the background
+  fetch(`${SUPA_URL}/functions/v1/generate-research-images?${efParams}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+  }).catch(() => {});
+
+  // Step 3: Poll the report endpoint every 5 s for up to 140 s
+  statusEl.textContent = '⏳ Generating images (30–120 s)…';
+  const pollUrl = type === 'macro'   ? '/api/research/macro'
+                : type === 'sector'  ? '/api/research/sectors'
+                :                      `/api/research/stocks?tickers=${encodeURIComponent(ticker || '')}`;
+
+  for (let i = 0; i < 28; i++) {   // max 28 × 5 s = 140 s
+    await new Promise(res => setTimeout(res, 5000));
+    statusEl.textContent = `⏳ Generating… ${(i + 1) * 5}s`;
+    try {
+      const r = await fetch(pollUrl, { headers: { Authorization: `Bearer ${token}` } });
+      const j = await r.json();
+      let rep = type === 'macro'  ? j.report
+              : type === 'sector' ? (j.reports || []).find(s => s.sector === sector)
+              :                     (j.reports || []).find(s => s.ticker === (ticker || '').toUpperCase());
+      const imgs = Array.isArray(rep?.images) ? rep.images.filter(x => x?.url) : [];
+      if (imgs.length) {
+        statusEl.textContent = `✅ ${imgs.length} image${imgs.length !== 1 ? 's' : ''} ready`;
+        onDone(imgs);
+        return;
+      }
+    } catch (_) {}
+  }
+  statusEl.textContent = 'Still generating — refresh in a minute.';
+}
+
+// RENDER THE MACRO REPORT
+// ───────────────────────────────────────────────────────────────────────────
+// Stash full reports so modal opens are instant (no re-fetch).
+let _macroReport = null;
+const _stockReports = new Map();   // ticker → report
+let _tier = 'free';                // set in init() after auth resolves
+
+function renderMacroReport(report) {
+  const macroBody = document.getElementById('r-macro-body');
+  const macroStatus = document.getElementById('r-macro-status');
+
+  if (!report) {
+    macroBody.innerHTML = `<div class="r-placeholder">
+      <div class="r-placeholder-icon">⏳</div>
+      <div class="r-placeholder-title">No report yet for today</div>
+      <div class="r-placeholder-text">The daily cron fires at 5 AM ET on weekdays. If today is a market holiday or the cron hasn't run, check back later.</div>
+    </div>`;
+    macroStatus.textContent = 'no report yet';
+    return;
+  }
+
+  _macroReport = report;
+  const words = report.body_md ? report.body_md.split(/\s+/).filter(Boolean).length : 0;
+  macroStatus.textContent = `${words} words · click to read`;
+
+  // Compact: meta strip + title + 2-sentence summary + Read button.
+  // Full body lives in the modal.
+  let html = '';
+  html += `<div class="r-macro-meta">
+    <span class="dot"></span>
+    <span>Live — ${escapeHTML(report.report_date || '')}${report.amended ? ' · amended' : ''}</span>
+  </div>`;
+  if (report.title)   html += `<div class="r-macro-title">${escapeHTML(report.title)}</div>`;
+  if (report.summary) html += `<div class="r-macro-summary" style="border:none;margin:0;padding:0;font-size:13.5px;">${escapeHTML(report.summary)}</div>`;
+  html += `<button class="r-read-btn" onclick="openMacroModal()">
+    <span class="material-symbols-outlined ms">menu_book</span>
+    Read full macro brief
+  </button>`;
+
+
+  // Hero thumbnail from first stored image
+  if (Array.isArray(report.images) && report.images.some(img => img?.url)) {
+    const heroImg = report.images.find(img => img?.url);
+    const heroHtml = `<div class="r-hero-img"><img src="${escapeHTML(heroImg.url)}" alt="${escapeHTML(heroImg.alt || report.title || '')}" loading="lazy"></div>`;
+    html = heroHtml + html;  // prepend
+  }
+
+  macroBody.innerHTML = html;
+}
+
+
+function openMacroModal() {
+  if (!_macroReport) return;
+  const r = _macroReport;
+  const _imgs = Array.isArray(r.images) ? r.images.filter(img => img && img.url) : [];
+  let body = '';
+
+  // Image 1: hero at the very top of the modal body
+  if (_imgs.length >= 1) {
+    body += `<div class="r-modal-hero"><img src="${escapeHTML(_imgs[0].url)}" alt="${escapeHTML(_imgs[0].alt || 'Market overview')}" loading="lazy"></div>`;
+  }
+
+  if (r.summary) body += `<div class="r-modal-summary">${escapeHTML(r.summary)}</div>`;
+  body += `<div class="r-md">${mdToHtml(r.body_md || '')}</div>`;
+
+  // Charts
+  if (Array.isArray(r.charts) && r.charts.length) {
+    body += r.charts.map((c, idx) => `
+      <div class="r-chart" data-chart-idx="${idx}">
+        <div class="r-chart-title">${escapeHTML(c.title || '')}</div>
+        <div class="r-chart-desc">${escapeHTML(c.description || '')}</div>
+        <canvas id="r-modal-chart-${idx}"></canvas>
+      </div>`).join('');
+  }
+
+  // Sources
+  if (Array.isArray(r.sources) && r.sources.length) {
+    body += `<div class="r-sources">
+      <div class="r-sources-title">Sources</div>
+      <ul>${r.sources.map(s => `<li>${escapeHTML(s)}</li>`).join('')}</ul>
+    </div>`;
+  }
+
+  const eyebrow = `Macro Brief · ${r.report_date || ''}`;
+  openModal(eyebrow, r.title || 'Market Macro Brief', body, r.charts || [], 'r-modal-chart');
+}
+
+// Generic modal openers ────────────────────────────────────────────────────
+function openModal(eyebrowText, titleText, bodyHTML, charts, chartIdPrefix) {
+  const backdrop = document.getElementById('r-modal');
+  document.getElementById('r-modal-eyebrow-text').textContent = eyebrowText || '';
+  document.getElementById('r-modal-title').textContent = titleText || '';
+  document.getElementById('r-modal-body').innerHTML = bodyHTML || '';
+  document.getElementById('r-modal-body').scrollTop = 0;
+  backdrop.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  if (Array.isArray(charts) && charts.length) {
+    requestAnimationFrame(() => {
+      charts.forEach((c, idx) => {
+        const canvas = document.getElementById(`${chartIdPrefix}-${idx}`);
+        if (canvas) renderChart(canvas, c);
+      });
+    });
+  }
+}
+function closeModal() {
+  document.getElementById('r-modal').classList.remove('open');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('r-modal')?.classList.contains('open')) closeModal();
+});
+
+function escapeHTML(s) {
+  return String(s ?? '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+async function loadMacro() {
+  try {
+    const r = await fetch('/api/research/macro');
+    if (!r.ok) throw new Error(`API ${r.status}`);
+    const j = await r.json();
+    renderMacroReport(j.report);
+  } catch (e) {
+    document.getElementById('r-macro-body').innerHTML = `<div class="r-placeholder">
+      <div class="r-placeholder-icon">⚠️</div>
+      <div class="r-placeholder-title">Could not load macro brief</div>
+      <div class="r-placeholder-text">${escapeHTML(e.message || 'Unknown error')}</div>
+    </div>`;
+    document.getElementById('r-macro-status').textContent = 'error';
+  }
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// SECTOR REPORTS — load all sector briefs (public, no auth required)
+// ───────────────────────────────────────────────────────────────────────────
+const SECTOR_LABELS = {
+  'technology':             'Technology',
+  'financials':             'Financials',
+  'health-care':            'Health Care',
+  'consumer-discretionary': 'Consumer Disc.',
+  'consumer-staples':       'Consumer Staples',
+  'energy':                 'Energy',
+  'industrials':            'Industrials',
+  'materials':              'Materials',
+  'utilities':              'Utilities',
+  'real-estate':            'Real Estate',
+  'communication-services': 'Comm. Services',
+};
+const SECTOR_COLORS = {
+  'technology':             '#5BA7FF',
+  'financials':             '#38BDF8',
+  'health-care':            '#34D399',
+  'consumer-discretionary': '#F472B6',
+  'consumer-staples':       '#22D3A8',
+  'energy':                 '#FB923C',
+  'industrials':            '#94A3B8',
+  'materials':              '#D4A26B',
+  'utilities':              '#FACC15',
+  'real-estate':            '#C084FC',
+  'communication-services': '#B392F8',
+};
+
+const _sectorReports = new Map();  // sector → report
+
+async function loadSectors() {
+  const card   = document.getElementById('r-sectors-card');
+  const body   = document.getElementById('r-sectors-body');
+  const status = document.getElementById('r-sectors-status');
+  try {
+    const r = await fetch('/api/research/sectors');
+    if (!r.ok) throw new Error(`API ${r.status}`);
+    const j = await r.json();
+    const reports = j.reports || [];
+
+    if (!reports.length) {
+      if (card) card.style.display = 'none';
+      return;
+    }
+    if (card) card.style.display = '';
+
+    _sectorReports.clear();
+    reports.forEach(rep => _sectorReports.set(rep.sector, rep));
+
+    const rows = reports.map(rep => {
+      const label = SECTOR_LABELS[rep.sector] || rep.sector;
+      const color = SECTOR_COLORS[rep.sector] || '#94A3B8';
+      return `<div class="r-sector-row" onclick="openSectorModal('${escapeHTML(rep.sector)}')">
+        <span class="r-sector-dot" style="background:${color}"></span>
+        <span class="r-sector-name">${escapeHTML(label)}</span>
+        <div class="r-sector-mid">
+          <div class="r-sector-title">${escapeHTML(rep.title || '')}</div>
+          <div class="r-sector-sum">${escapeHTML(rep.summary || '')}</div>
+        </div>
+        <span class="r-sector-cta">Read<span class="material-symbols-outlined ms">chevron_right</span></span>
+      </div>`;
+    });
+
+    body.innerHTML = `<div class="r-sector-grid">${rows.join('')}</div>`;
+    status.textContent = `${reports.length} sectors · ${reports[0]?.report_date || ''}`;
+  } catch (e) {
+    if (card) card.style.display = '';
+    if (body) body.innerHTML = `<div class="r-placeholder">
+      <div class="r-placeholder-icon">⚠️</div>
+      <div class="r-placeholder-title">Could not load sector briefs</div>
+      <div class="r-placeholder-text">${escapeHTML(e.message || 'Unknown error')}</div>
+    </div>`;
+    if (status) status.textContent = 'error';
+  }
+}
+
+function openSectorModal(sectorSlug) {
+  const rep = _sectorReports.get(sectorSlug);
+  if (!rep) return;
+  const label = SECTOR_LABELS[sectorSlug] || sectorSlug;
+  let body = '';
+  if (rep.summary) body += `<div class="r-modal-summary">${escapeHTML(rep.summary)}</div>`;
+  body += `<div class="r-md">${mdToHtml(rep.body_md || '')}</div>`;
+  if (Array.isArray(rep.charts) && rep.charts.length) {
+    body += rep.charts.map((c, idx) => `
+      <div class="r-chart" data-chart-idx="${idx}">
+        <div class="r-chart-title">${escapeHTML(c.title || '')}</div>
+        <div class="r-chart-desc">${escapeHTML(c.description || '')}</div>
+        <canvas id="r-modal-chart-${idx}"></canvas>
+      </div>`).join('');
+  }
+  const eyebrow = `Sector Brief · ${label} · ${rep.report_date || ''}`;
+  openModal(eyebrow, rep.title || label, body, rep.charts || [], 'r-modal-chart');
+}
+
+
+// ───────────────────────────────────────────────────────────────────────────
+// STOCK REPORTS — load reports for the user's watchlist tickers
+// ───────────────────────────────────────────────────────────────────────────
+async function loadStockReports(watchlistTickers) {
+  const body = document.getElementById('r-stocks-body');
+  const status = document.getElementById('r-stocks-status');
+  const card = document.getElementById('r-stocks-card');
+
+  // Empty watchlist → hide the section entirely
+  if (!watchlistTickers || watchlistTickers.length === 0) {
+    if (card) card.style.display = 'none';
+    return;
+  }
+  try {
+    const r = await fetch(`/api/research/stocks?tickers=${encodeURIComponent(watchlistTickers.join(','))}`);
+    if (!r.ok) throw new Error(`API ${r.status}`);
+    const j = await r.json();
+    const reports = j.reports || [];
+
+    // Only show the card when at least one report exists. Tickers without
+    // a report are silently dropped — no "queued" / "5 AM" placeholders.
+    if (!reports.length) {
+      if (card) card.style.display = 'none';
+      return;
+    }
+    if (card) card.style.display = '';
+
+    // Stash full reports for modal opens
+    _stockReports.clear();
+    reports.forEach(rep => _stockReports.set(rep.ticker, rep));
+
+    // Build compact clickable rows in watchlist order, dropping tickers without reports
+    const rows = watchlistTickers
+      .filter(tk => _stockReports.has(tk))
+      .map(tk => {
+        const rep = _stockReports.get(tk);
+        return `<div class="r-stock-row" data-ticker="${escapeHTML(tk)}" onclick="openStockModal('${escapeHTML(tk)}')">
+          <span class="r-stock-row-sym">${escapeHTML(tk)}</span>
+          <div class="r-stock-row-mid">
+            <div class="r-stock-row-title">${escapeHTML(rep.title || '')}</div>
+            <div class="r-stock-row-sum">${escapeHTML(rep.summary || '')}</div>
+          </div>
+          <span class="r-stock-row-cta">Read<span class="material-symbols-outlined ms">chevron_right</span></span>
+        </div>`;
+      });
+
+    body.innerHTML = rows.join('');
+    status.textContent = `${reports.length} ready · click to read`;
+  } catch (e) {
+    if (card) card.style.display = '';
+    body.innerHTML = `<div class="r-placeholder">
+      <div class="r-placeholder-icon">⚠️</div>
+      <div class="r-placeholder-title">Could not load stock reports</div>
+      <div class="r-placeholder-text">${escapeHTML(e.message || 'Unknown error')}</div>
+    </div>`;
+    status.textContent = 'error';
+  }
+}
+
+function openNoReportModal(ticker) {
+  const name = TICKER_NAMES[ticker] || ticker;
+  const body = `
+    <div style="text-align:center;padding:48px 24px 40px;color:var(--text-muted)">
+      <div style="font-size:36px;margin-bottom:16px;opacity:.4">📋</div>
+      <div style="font-size:15px;font-weight:600;color:var(--text-secondary);margin-bottom:8px">
+        No report available for ${escapeHTML(name)} (${escapeHTML(ticker)}) today
+      </div>
+      <div style="font-size:12px;line-height:1.7;max-width:340px;margin:0 auto">
+        Reports are generated each weekday at 5 AM ET for stocks in the active coverage universe.
+        ${escapeHTML(ticker)} may be added in a future update.
+      </div>
+    </div>`;
+  openModal(`Stock Brief · ${ticker}`, ticker, body, [], '');
+}
+
+function openStockModal(ticker) {
+  const r = _stockReports.get(ticker);
+  if (!r) { openNoReportModal(ticker); return; }
+  let body = '';
+
+  if (r.summary) body += `<div class="r-modal-summary">${escapeHTML(r.summary)}</div>`;
+  body += `<div class="r-md">${mdToHtml(r.body_md || '')}</div>`;
+
+  // Charts
+  if (Array.isArray(r.charts) && r.charts.length) {
+    body += r.charts.map((c, idx) => `
+      <div class="r-chart" data-chart-idx="${idx}">
+        <div class="r-chart-title">${escapeHTML(c.title || '')}</div>
+        <div class="r-chart-desc">${escapeHTML(c.description || '')}</div>
+        <canvas id="r-modal-chart-${idx}"></canvas>
+      </div>`).join('');
+  }
+
+  const eyebrow = `Stock Brief · ${ticker} · ${r.report_date || ''}`;
+  openModal(eyebrow, r.title || ticker, body, r.charts || [], 'r-modal-chart');
+}
+
+async function loadTickerDB() {
+  try {
+    const { data } = await _sb.from('app_config').select('value').eq('key','ticker_list').single();
+    if (data?.value) {
+      const db = JSON.parse(data.value);
+      SVHeader.setTickerDB(db);
+      // Build a {ticker: name} lookup so the left-rail rows can show company names
+      TICKER_NAMES = {};
+      for (const row of db) {
+        if (row && row.t) TICKER_NAMES[row.t] = row.n || row.t;
+      }
+    }
+  } catch(_) {}
+}
+
+let TICKER_NAMES = {};
+let _watchlistRows = [];   // [{ticker, bucket, sort_idx}]
+let _quotes = {};          // ticker → { price, change, pct, dir }
+let _sparks = {};          // ticker → [close, close, ...]
+
+const BUCKET_META = {
+  bullish:        { label: 'Bullish',        dot: '#14B8A6', order: 0 },
+  bullish_tilt:   { label: 'Bullish-tilt',   dot: '#5EEAD4', order: 1 },
+  neutral:        { label: 'Neutral',        dot: '#94A3B8', order: 2 },
+  bearish_tilt:   { label: 'Bearish-tilt',   dot: '#FB923C', order: 3 },
+  bearish:        { label: 'Bearish',        dot: '#F43F5E', order: 4 },
+};
+
+function drawMiniSparkline(canvas, closes) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.width = Math.round(42 * dpr);
+  const H = canvas.height = Math.round(18 * dpr);
+  canvas.style.width = '42px'; canvas.style.height = '18px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const w = 42, h = 18;
+  ctx.clearRect(0,0,w,h);
+  if (!Array.isArray(closes) || closes.length < 2) {
+    ctx.strokeStyle = '#64748B'; ctx.lineWidth = 1; ctx.setLineDash([2,2]);
+    ctx.beginPath(); ctx.moveTo(0,h/2); ctx.lineTo(w,h/2); ctx.stroke(); ctx.setLineDash([]);
+    return;
+  }
+  const pts = closes.slice(-7);
+  const lo = Math.min(...pts), hi = Math.max(...pts), rng = (hi - lo) || 1;
+  const isBull = pts[pts.length-1] >= pts[0];
+  const color  = isBull ? '#14B8A6' : '#F43F5E';
+  const pad = 2;
+  ctx.beginPath();
+  pts.forEach((p,i) => {
+    const x = pad + (i/(pts.length-1))*(w-pad*2);
+    const y = h - pad - ((p-lo)/rng)*(h-pad*2);
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke();
+}
+
+async function fetchWatchlistMarketData(tickers) {
+  if (!tickers.length) return;
+  // Quotes + sparklines in parallel
+  await Promise.all([
+    fetch(`/api/dashboard/quotes?tickers=${tickers.join(',')}`)
+      .then(r => r.ok ? r.json() : {})
+      .then(q => { _quotes = { ..._quotes, ...q }; })
+      .catch(() => {}),
+    fetch(`/api/dashboard/sparklines?tickers=${tickers.join(',')}&days=10`)
+      .then(r => r.ok ? r.json() : {})
+      .then(s => { _sparks = { ..._sparks, ...s }; })
+      .catch(() => {}),
+  ]);
+}
+
+function renderWatchlistRail() {
+  const containers = Array.from(document.querySelectorAll('[data-vw-container]'));
+  if (!containers.length) return;
+  const setCount = (txt, color) => {
+    document.querySelectorAll('[data-vw-count]').forEach(el => {
+      el.textContent = txt;
+      if (color) el.style.color = color;
+    });
+  };
+
+  if (!_watchlistRows.length) {
+    containers.forEach(c => {
+      c.innerHTML = `<div class="lh-empty">No tickers yet.<br><span style="font-size:10px;">Add some on the dashboard.</span></div>`;
+    });
+    setCount('0', '');
+    return;
+  }
+
+  setCount(String(_watchlistRows.length), '');
+
+  // Group by bucket
+  const groups = {};
+  for (const row of _watchlistRows) {
+    const b = row.bucket || 'neutral';
+    (groups[b] ||= []).push(row);
+  }
+  const orderedBuckets = Object.keys(groups).sort((a, b) =>
+    (BUCKET_META[a]?.order ?? 99) - (BUCKET_META[b]?.order ?? 99)
+  );
+
+  const rowHTML = (r) => {
+    const tk = r.ticker;
+    const q  = _quotes[tk] || {};
+    const pctTxt   = q.pct   || '—';
+    const priceTxt = q.price || '—';
+    const dir      = q.dir   || 'flat';
+    const hasReport = _stockReports.has(tk);
+    return `<div class="lh-tk" data-ticker="${escapeHTML(tk)}" title="${escapeHTML(TICKER_NAMES[tk] || tk)}">
+      <div class="lh-tk-left">
+        <span class="lh-tk-sym">${escapeHTML(tk)}</span>
+        <span class="lh-tk-pct ${dir}">${escapeHTML(pctTxt)}</span>
+      </div>
+      <canvas class="lh-tk-spark" data-ticker="${escapeHTML(tk)}"></canvas>
+      <span class="lh-tk-price">${escapeHTML(priceTxt)}</span>
+      ${hasReport ? '<span class="lh-tk-dot" title="Report available"></span>' : ''}
+    </div>`;
+  };
+
+  let html = '';
+  for (const bid of orderedBuckets) {
+    const meta = BUCKET_META[bid] || { label: bid, dot: '#94A3B8' };
+    const items = groups[bid].sort((a, b) => (a.sort_idx || 0) - (b.sort_idx || 0));
+    html += `<details class="lh-bucket" open>
+      <summary class="lh-bucket-hd">
+        <span class="dot" style="background:${meta.dot}"></span>
+        <span>${meta.label}</span>
+        <span class="lh-cnt">${items.length}</span>
+      </summary>
+      <div>${items.map(rowHTML).join('')}</div>
+    </details>`;
+  }
+
+  containers.forEach(c => c.innerHTML = html);
+
+  // Draw sparklines after innerHTML
+  containers.forEach(c => {
+    c.querySelectorAll('canvas.lh-tk-spark').forEach(canvas => {
+      drawMiniSparkline(canvas, _sparks[canvas.dataset.ticker]);
+    });
+  });
+
+  // Wire clicks: open the stock modal if a report exists, otherwise show a "no report" notice
+  containers.forEach(c => {
+    c.querySelectorAll('.lh-tk').forEach(el => {
+      el.addEventListener('click', e => {
+        e.preventDefault();
+        const tk = el.dataset.ticker;
+        if (_stockReports.has(tk)) openStockModal(tk);
+        else openNoReportModal(tk);
+      });
+    });
+  });
+}
+
+async function init() {
+  const { data: { session } } = await _sb.auth.getSession();
+  const isAuthed = !!session;
+  let tier = 'free', initials = '';
+  if (isAuthed) {
+    const email = session.user.email || '';
+    initials = email.slice(0,2).toUpperCase();
+    try {
+      const { data } = await _sb.from('user_profiles').select('tier_id,is_admin').eq('id', session.user.id).maybeSingle();
+      if (data?.is_admin) tier = 'admin';
+      else if (data?.tier_id) tier = data.tier_id;
+    } catch(_) {}
+    if (email.toLowerCase() === 'fdcosta@yahoo.com' || tier === 'admin') tier = 'admin';
+  }
+  _tier = tier;  // expose for renderMacroReport / openSectorModal admin buttons
+
+  window.__SV_ADMIN_ROUTE = '/ab4d46ffe2f67f31cc0d61784be93395';
+  window.__SV_ROUTES = {dash:'/83935753a5417982371618d9871e90e0',screener:'/4fb03ba01df9ab119f8f03bd10369a9f',charts:'/b667b3ce350b5507e504792dd2192d74',rotation:'/a69f2b56f9fa808895417e5aa5690ba0',backtest:'/1e00298aec7543f56b96ce75ee5fced1'};
+  SVHeader.mount({ activeTab: 'research', onSignOut: signOut, onTickerSelect: openTicker });
+  if (isAuthed) SVHeader.setUser({ initials, tier });
+
+  // ── Guided hints ──────────────────────────────────────────────────────────
+  if (window.HintEngine) {
+    HintEngine.defineFlows('research', {
+      main: [
+        {
+          target: '.res-left',
+          msg: 'Your watchlist appears here — the tickers you\'re tracking, with live price data and recent performance at a glance.',
+          pos: 'right',
+          advance: 'button',
+        },
+        {
+          target: '#r-macro-card',
+          msg: 'The Market Macro Report summarises the broad market environment — Fed stance, volatility regime, credit spreads, and what it means for equities right now.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+        {
+          target: '#r-sectors-card',
+          msg: 'Sector Rotation shows which sectors are leading or lagging. Use this to align your positions with the strongest parts of the market.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+        {
+          target: '#r-stocks-card',
+          msg: 'Stock Research Reports pull analyst-style briefs on each ticker in your watchlist — signals, catalysts, and key risks.',
+          pos: 'top',
+          advance: 'button',
+        },
+      ],
+    });
+    HintEngine.setDefaultFlow('main');
+    HintEngine.mountFloatToggle();
+
+    const _tourBtn = document.getElementById('svh-tour');
+    if (_tourBtn) _tourBtn.onclick = function() { HintEngine.start(); };
+
+    if (HintEngine.isEnabled()) {
+      const _SEEN = 'sv_research_hint_seen';
+      if (!localStorage.getItem(_SEEN)) {
+        localStorage.setItem(_SEEN, '1');
+        setTimeout(function() { HintEngine.start(); }, 1200);
+      }
+    }
+  }
+
+  await loadTickerDB();
+
+  // Always load macro + sector reports (public, no auth required).
+  loadMacro();
+  loadSectors();
+
+  // If logged in, pull watchlist tickers from Supabase and load stock reports.
+  if (isAuthed) {
+    try {
+      const { data: rows, error } = await _sb.from('user_watchlists')
+        .select('ticker, bucket, sort_idx')
+        .eq('user_id', session.user.id)
+        .eq('mode', 'vizwatch')
+        .order('sort_idx', { ascending: true });
+      if (error) throw error;
+      _watchlistRows = rows || [];
+      const tickers = _watchlistRows.map(r => r.ticker).filter(Boolean);
+
+      // First render (price/spark show as "—" until quotes land)
+      renderWatchlistRail();
+
+      // Kick off three independent loads in parallel:
+      //   1. live quotes for the watchlist
+      //   2. 10-day sparkline closes
+      //   3. stock research reports
+      // As each lands we re-render the rail so the UI fills in progressively.
+      Promise.all([
+        fetchWatchlistMarketData(tickers).then(renderWatchlistRail),
+        loadStockReports(tickers).then(renderWatchlistRail),
+      ]);
+    } catch (e) {
+      console.warn('[research] watchlist fetch failed', e);
+      _watchlistRows = [];
+      const c = document.getElementById('r-watchlist');
+      if (c) c.innerHTML = `<div class="lh-empty">Could not load watchlist.<br><span style="font-size:10px;color:var(--bear)">${escapeHTML(e.message || '')}</span></div>`;
+      loadStockReports([]);
+    }
+  } else {
+    // Anonymous — show sign-in CTA in the left rail, hide the stocks card entirely
+    const c = document.getElementById('r-watchlist');
+    if (c) c.innerHTML = `<div class="lh-empty">Sign in to see your watchlist</div>`;
+    document.querySelectorAll('[data-vw-count]').forEach(el => el.textContent = '—');
+    const stocksCard = document.getElementById('r-stocks-card');
+    if (stocksCard) stocksCard.style.display = 'none';
+  }
+}
+
+SVFooter.mount();
+init();
+</script>
+</body>
+</html>

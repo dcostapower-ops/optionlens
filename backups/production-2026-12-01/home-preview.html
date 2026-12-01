@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home — Warm Hero v2 (decluttered)</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#050a12; --text:#e8edf5; --text2:#9badc4;
+  --border:#1a2744;
+  --amber:#FBBF24; --ember:#FF8855; --cream:#F5EBD8;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { background:#050a12; color:var(--text); font-family:'DM Sans',sans-serif; min-height:100vh; }
+.mono { font-family:'JetBrains Mono',monospace; }
+
+.preview-banner {
+  background:rgba(251,191,36,.10); border-bottom:1px solid rgba(251,191,36,.25);
+  padding:8px 16px; font-size:11px; color:#FCD34D; text-align:center; letter-spacing:.04em;
+}
+.preview-banner strong { color:#FBBF24; }
+
+/* ── Nav ── */
+nav {
+  position:relative; padding:14px 36px;
+  display:flex; align-items:center; justify-content:space-between;
+  background:rgba(5,10,18,0.88); backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+}
+.nav-logo { display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--text); }
+.logo-mark {
+  width:34px; height:34px; border-radius:8px; overflow:hidden; flex-shrink:0;
+}
+.logo-mark img { width:100%; height:100%; display:block; }
+.nav-logo .name { font-size:17px; font-weight:800; letter-spacing:-.02em; }
+.nav-logo .name .s { color:#16A34A; }   /* StockVizor brand green */
+.nav-logo .name .v { color:#DC2626; }   /* StockVizor brand red */
+.nav-cta { display:flex; gap:10px; }
+.btn { padding:9px 18px; border-radius:6px; font-size:13px; font-weight:600; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer; }
+.btn-primary { background:linear-gradient(135deg,#FBBF24,#FF8855); border-color:transparent; color:#1a0f00; font-weight:700; }
+
+/* ═════ HERO v3 — keep the people visible ═════
+   Composition split horizontally: scene takes the LEFT side and remains visible/bright.
+   Copy lives in a column on the RIGHT, over a soft warm-to-dark gradient that only
+   covers the right third of the hero. Bear at far left edge, Bull at far right
+   (smaller, anchored bottom). Stats moved to a separate band below the hero.
+*/
+.hero {
+  position:relative; overflow:hidden;
+  padding:0;
+  background:#0e0805;
+  min-height:560px;
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 900px) { .hero { grid-template-columns: 1fr; min-height:640px; } }
+
+/* Full-bleed scene — brighter so people are visible */
+.hero-bg {
+  position:absolute; inset:0; z-index:0;
+  background-image:url('https://stockvizor.com/hero-scene-1.png');
+  background-size:cover; background-position:center center;
+  /* Warmer + brighter than before: brightness 0.95 keeps people legible */
+  filter:sepia(0.42) saturate(1.20) hue-rotate(-18deg) brightness(0.95) contrast(1.04);
+}
+/* Warm cove-light glow at the very top — narrow band */
+.hero-cove {
+  position:absolute; top:0; left:0; right:0; height:110px; z-index:1;
+  background:
+    radial-gradient(ellipse 60% 100% at 50% 0%, rgba(255,181,89,.45) 0%, rgba(255,136,85,.14) 40%, transparent 75%);
+  pointer-events:none;
+}
+/* Right-side gradient — only darkens the right column where the copy sits */
+.hero-copyfade {
+  position:absolute; top:0; right:0; bottom:0; width:55%; z-index:1;
+  background:
+    linear-gradient(90deg, transparent 0%, rgba(10,5,2,.20) 25%, rgba(8,12,22,.78) 75%, rgba(5,10,18,.92) 100%);
+  pointer-events:none;
+}
+
+/* Bear — silhouette at far left, bottom-anchored */
+.bear-anchor {
+  position:absolute; left:0; bottom:0; width:160px; height:220px; z-index:2;
+  pointer-events:none; overflow:hidden;
+}
+.bear-anchor .img {
+  position:absolute; inset:0;
+  background-image:url('https://stockvizor.com/img/bear.jpg');
+  background-size:contain; background-repeat:no-repeat; background-position:left bottom;
+  filter:brightness(0.85) contrast(1.05) sepia(0.25);
+  opacity:0.55;
+}
+.bear-anchor::after {
+  content:""; position:absolute; inset:0;
+  background:radial-gradient(ellipse at 25% 70%, transparent 0%, rgba(10,5,2,.35) 80%);
+}
+
+/* Bull — silhouette at far right, bottom-anchored — smaller so it doesn't fight the copy */
+.bull-anchor {
+  position:absolute; right:0; bottom:0; width:180px; height:240px; z-index:2;
+  pointer-events:none; display:flex; align-items:flex-end; justify-content:flex-end;
+}
+.bull-anchor img {
+  width:100%; height:auto; opacity:0.50;
+  filter:brightness(0.85) contrast(1.05) sepia(0.20);
+}
+
+/* Empty left column — scene stays clean here, people visible */
+.hero-left { position:relative; z-index:2; }
+
+/* Right column — copy lives here, NOT centered over the people */
+.hero-content {
+  position:relative; z-index:5;
+  align-self:center;
+  padding:60px 56px 80px 24px;
+  max-width:560px;
+}
+@media (max-width: 900px) {
+  .hero-content { padding:40px 24px 100px; max-width:none; text-align:center; margin:0 auto; }
+}
+.hero-badge {
+  display:inline-flex; align-items:center; gap:8px;
+  padding:6px 14px; border-radius:999px;
+  background:rgba(255,181,89,.12); border:1px solid rgba(255,181,89,.35);
+  font-size:11px; font-weight:600; color:#FBBF24; letter-spacing:.04em;
+  margin-bottom:22px;
+}
+.hero-badge .dot { width:5px; height:5px; border-radius:50%; background:#FBBF24; box-shadow:0 0 8px #FBBF24; }
+.hero h1 {
+  font-size:52px; font-weight:800; line-height:1.05; letter-spacing:-.025em;
+  margin-bottom:20px; color:#FFF7EA;
+  text-shadow:0 2px 24px rgba(0,0,0,.7);
+}
+.hero h1 .glow {
+  background:linear-gradient(135deg,#FFB559,#FF8855);
+  -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+}
+.hero p.lede {
+  font-size:16px; max-width:480px; margin-bottom:28px;
+  color:#E8DDC8; line-height:1.55;
+  text-shadow:0 1px 6px rgba(0,0,0,.6);
+}
+.hero-cta { display:flex; gap:12px; }
+@media (max-width: 900px) { .hero-cta { justify-content:center; } }
+.hero-cta .btn-primary { padding:12px 24px; font-size:14px; }
+.hero-cta .btn-ghost {
+  padding:12px 24px; font-size:14px; font-weight:600;
+  border:1px solid rgba(255,255,255,.20); background:rgba(0,0,0,.30); color:#F5EBD8;
+  border-radius:6px; backdrop-filter:blur(6px);
+}
+
+/* ── Stats moved out of the hero, into a separate calmer band below ── */
+.stat-band {
+  background:linear-gradient(180deg, #050a12 0%, #080e1a 100%);
+  border-bottom:1px solid var(--border);
+  padding:32px 24px;
+}
+.stat-band .row {
+  max-width:1100px; margin:0 auto;
+  display:grid; grid-template-columns:repeat(4, 1fr); gap:20px;
+}
+@media (max-width: 700px) { .stat-band .row { grid-template-columns:repeat(2, 1fr); } }
+.stat {
+  text-align:center; padding:12px 8px;
+  border-left:1px solid var(--border);
+}
+.stat:first-child { border-left:none; }
+.stat .val { font-family:'JetBrains Mono',monospace; font-size:24px; font-weight:700; color:#FFB559; }
+.stat .val.green { color:#34D399; } .stat .val.cyan { color:#22D3EE; } .stat .val.purple { color:#C084FC; }
+.stat .lbl { font-size:10.5px; color:#7D93AD; text-transform:uppercase; letter-spacing:.08em; margin-top:6px; font-weight:600; }
+
+/* Notes section */
+.notes {
+  max-width:860px; margin:32px auto; padding:14px 18px;
+  background:#0e1628; border:1px solid var(--border); border-radius:5px;
+  font-size:12px; line-height:1.6; color:var(--text2);
+}
+.notes h3 { font-size:11px; font-weight:700; color:var(--text); text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; }
+.notes ul { padding-left:18px; } .notes li { margin-bottom:4px; }
+.notes code { font-family:'JetBrains Mono',monospace; background:rgba(255,255,255,.04); padding:1px 5px; border-radius:3px; color:#FBBF24; font-size:11px; }
+</style>
+</head>
+<body>
+
+<div class="preview-banner">
+  <strong>Warm hero v2 · decluttered</strong> · scene-as-background · bear/bull as anchored silhouettes · stats moved below hero · NOT yet deployed
+</div>
+
+<nav>
+  <a href="#" class="nav-logo">
+    <div class="logo-mark"><img src="https://stockvizor.com/logo-icon.png" alt="StockVizor"></div>
+    <span class="name"><span class="s">Stock</span><span class="v">Vizor</span></span>
+  </a>
+  <div class="nav-cta">
+    <button class="btn">Sign In</button>
+    <button class="btn btn-primary">Get Started Free</button>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-cove"></div>
+  <div class="hero-copyfade"></div>
+
+  <div class="bear-anchor"><div class="img"></div></div>
+  <div class="bull-anchor"><img src="https://stockvizor.com/img/bull.jpg" alt=""></div>
+
+  <!-- Left grid cell — left blank so the people in the scene remain visible -->
+  <div class="hero-left"></div>
+
+  <!-- Right grid cell — copy lives here -->
+  <div class="hero-content">
+    <div class="hero-badge">
+      <span class="dot"></span>
+      Signals updating in real-time
+    </div>
+    <h1>See the signals.<br>Prove the <span class="glow">Edge.</span></h1>
+    <p class="lede">AI-powered stock and options analysis with the only signal system that tracks every forecast — and shows you the results. No black boxes. Just ✓ or ✗.</p>
+    <div class="hero-cta">
+      <button class="btn btn-primary">Start Free →</button>
+      <button class="btn-ghost">See How It Works</button>
+    </div>
+  </div>
+</section>
+
+<section class="stat-band">
+  <div class="row">
+    <div class="stat"><div class="val">706+</div><div class="lbl">Tickers Scanned</div></div>
+    <div class="stat"><div class="val green">15+</div><div class="lbl">Indicators</div></div>
+    <div class="stat"><div class="val purple">Smart</div><div class="lbl">Buy/Sell Signals</div></div>
+    <div class="stat"><div class="val cyan">✓/✗</div><div class="lbl">Every Signal Tracked</div></div>
+  </div>
+</section>
+
+<div class="notes">
+  <h3>What changed in v2 (less crowded)</h3>
+  <ul>
+    <li><strong>Scene is now the full-bleed background</strong> (not a small framed image with bear/bull boxes around it). One image, one composition.</li>
+    <li><strong>Bear and bull are small bottom-anchored silhouettes</strong> at the far left and right edges, not full-height side panels. They're accents, not equal visual weight to the headline.</li>
+    <li><strong>Stats moved OUT of the hero</strong> into a calm strip directly below. Frees the hero for a single clear message.</li>
+    <li><strong>Warm cove-glow at top + dark fade at bottom</strong> — pulls focus to the headline and makes white-on-warm text readable.</li>
+    <li><strong>Single column of copy</strong> — badge → headline → lede → two CTAs. Nothing competing.</li>
+  </ul>
+  <h3 style="margin-top:14px">If this reads well</h3>
+  <ul>
+    <li>Say <strong>"deploy as preview"</strong> and I'll push it to <code>https://stockvizor.com/home-preview</code> (a separate URL — does NOT touch the live home at <code>/</code>) so you can see it at full desktop width without the cramped panel.</li>
+    <li>Once you approve at full size, I'll swap it into the actual <code>/</code> route.</li>
+    <li>Specific dials available: more/less warm, brighter/darker scene, bigger/smaller bear+bull, copy color, headline size.</li>
+  </ul>
+</div>
+
+</body>
+</html>

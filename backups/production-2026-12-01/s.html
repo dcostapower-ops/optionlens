@@ -1,0 +1,1969 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>StockVizor™ · Screener</title>
+<link rel="icon" type="image/png" href="/favicon.png"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/sv-helpers.js"></script>
+<script src="/vzd-api.js"></script>
+<script defer src="/hint-engine.js"></script>
+<style>
+/* ── Auth gate ── */
+html,body{visibility:hidden}
+html.authed,html.authed body{visibility:visible}
+
+/* ── Base ── */
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#060912;color:#F5F5F4;font-family:Inter,system-ui,sans-serif;font-size:13px;height:100vh;overflow:hidden}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:#060912}
+::-webkit-scrollbar-thumb{background:#1E2A42;border-radius:2px}
+::-webkit-scrollbar-thumb:hover{background:#2D3F5F}
+
+/* ── Layout shell — sits below the fixed 120px header ── */
+#app{display:none;flex-direction:column;height:calc(100vh - 120px - 36px);margin-top:120px;overflow:hidden}
+
+/* ── Two-column layout ── */
+#screen-shell{display:flex;flex:1;min-height:0;overflow:hidden}
+
+/* ── LEFT: Filter sidebar ── */
+#filter-panel{
+  width:268px;flex-shrink:0;
+  height:100%;min-height:0;
+  background:#07090F;border-right:1px solid #1A2334;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.fp-hd{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 16px;border-bottom:1px solid #1A2334;flex-shrink:0;
+}
+.fp-title{font-size:14px;font-weight:700;color:#F5F5F4;font-family:Inter,sans-serif}
+.fp-clear{font-size:11px;color:#64748B;background:transparent;border:none;cursor:pointer;font-family:Inter,sans-serif}
+.fp-clear:hover{color:#94A3B8}
+.fp-body{flex:1;min-height:0;overflow-y:auto;padding:10px 0}
+
+/* Filter section */
+.fs-section{border-bottom:1px solid #1A2334;padding:8px 16px 12px}
+.fs-label{font-size:9px;color:#4B5563;text-transform:uppercase;letter-spacing:.08em;font-weight:700;margin-bottom:6px}
+
+/* Asset type toggle */
+.type-row{display:flex;gap:4px}
+.type-btn{
+  flex:1;font-size:11px;font-weight:600;font-family:Inter,sans-serif;
+  padding:5px 0;border-radius:5px;border:1px solid #1E2A42;
+  background:transparent;color:#64748B;cursor:pointer;transition:all .15s;
+}
+.type-btn:hover{border-color:#2D3F5F;color:#94A3B8}
+.type-btn.on{background:#14B8A6;border-color:#14B8A6;color:#060912}
+
+/* Timeframe */
+.tf-row{display:flex;gap:3px}
+.tf-btn{
+  flex:1;font-size:10px;font-weight:700;font-family:"JetBrains Mono",monospace;
+  padding:4px 0;border-radius:4px;border:1px solid #1E2A42;
+  background:transparent;color:#64748B;cursor:pointer;transition:all .15s;letter-spacing:.04em;
+}
+.tf-btn:hover{border-color:#2D3F5F;color:#94A3B8}
+.tf-btn.on{background:rgba(20,184,166,.12);border-color:#14B8A6;color:#14B8A6}
+
+/* Quick presets */
+.preset-grid{display:flex;flex-direction:column;gap:3px}
+.preset-btn{
+  font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:500;
+  padding:5px 10px;border-radius:4px;border:1px solid #1E2A42;
+  background:transparent;color:#64748B;cursor:pointer;text-align:left;
+  transition:all .15s;
+}
+.preset-btn:hover{border-color:#14B8A6;color:#14B8A6;background:rgba(20,184,166,.06)}
+.preset-btn.active{background:rgba(20,184,166,.22);border-color:#14B8A6;color:#fff;font-weight:600;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.5),0 0 0 1px #14B8A6,0 0 10px rgba(20,184,166,.35);
+  transform:scale(0.97);
+}
+.preset-btn.active::after{content:' ✓';font-size:10px;opacity:.8;}
+/* Gold-star treatment — for backtested, high-performance "premium" strategies.
+   Subtle gold border + a small star prefix so they stand out from regular presets. */
+.preset-btn.gold{
+  border-color:rgba(251,191,36,.45);
+  background:linear-gradient(180deg, rgba(251,191,36,.04), rgba(251,191,36,.02));
+  color:#FCD34D;
+  position:relative;
+}
+.preset-btn.gold:hover{
+  border-color:#FBBF24;
+  background:linear-gradient(180deg, rgba(251,191,36,.10), rgba(251,191,36,.04));
+  color:#FBBF24;
+  box-shadow:0 0 12px rgba(251,191,36,.18);
+}
+.preset-btn.gold.active{
+  background:linear-gradient(180deg, rgba(251,191,36,.28), rgba(251,191,36,.14));
+  border-color:#FBBF24;
+  color:#fff;
+  font-weight:600;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.5),0 0 0 1px #FBBF24,0 0 14px rgba(251,191,36,.4);
+  transform:scale(0.97);
+}
+.preset-btn.gold::before{
+  content:'★';
+  color:#FBBF24;
+  margin-right:4px;
+  font-size:11px;
+  text-shadow:0 0 4px rgba(251,191,36,.6);
+}
+
+/* Filter rows */
+.filter-row{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.filter-name{font-size:10px;color:#64748B;font-family:Inter,sans-serif}
+.filter-inputs{display:flex;gap:4px;align-items:center}
+.f-range-sep{font-size:10px;color:#374151;flex-shrink:0}
+.fi{
+  font-family:"JetBrains Mono",monospace;font-size:11px;
+  background:#0A1018;border:1px solid #1A2334;border-radius:4px;
+  color:#F5F5F4;padding:4px 7px;outline:none;width:72px;text-align:right;
+}
+.fi:focus{border-color:#2D3F5F}
+.fi::placeholder{color:#374151}
+.fsel{
+  font-family:"JetBrains Mono",monospace;font-size:11px;
+  background:#0A1018;border:1px solid #1A2334;border-radius:4px;
+  color:#F5F5F4;padding:4px 7px;outline:none;flex:1;
+}
+.fsel:focus{border-color:#2D3F5F}
+
+/* Data readiness banner (main panel, shown when batch running or partial coverage) */
+#data-banner{
+  display:none;align-items:center;gap:8px;padding:5px 16px;flex-shrink:0;
+  font-size:11px;font-family:Inter,sans-serif;
+}
+#data-banner.running{background:rgba(255,170,0,.08);color:#FFAA00;border-bottom:1px solid rgba(255,170,0,.15)}
+#data-banner.partial{background:rgba(255,165,0,.05);color:#94A3B8;border-bottom:1px solid rgba(30,35,52,.6)}
+
+/* Coverage pill on preset buttons */
+.preset-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  margin-left:5px;padding:1px 4px;border-radius:3px;
+  font-size:8px;font-weight:700;font-family:"JetBrains Mono",monospace;
+  vertical-align:middle;line-height:1.5;pointer-events:none;
+}
+.preset-pill.ok{color:#14B8A6;background:rgba(20,184,166,.12)}
+.preset-pill.warn{color:#FFAA00;background:rgba(255,170,0,.12)}
+
+/* Scan button */
+.fp-actions{padding:10px 16px;border-top:1px solid #1A2334;flex-shrink:0;display:flex;flex-direction:column;gap:6px}
+#scanBtn{
+  width:100%;font-family:Inter,sans-serif;font-size:13px;font-weight:700;
+  padding:9px;border-radius:6px;border:none;background:#14B8A6;color:#060912;
+  cursor:pointer;transition:background .15s;letter-spacing:.02em;
+}
+#scanBtn:hover{background:#0EA5A0}
+#scanBtn:disabled{background:#1A2334;color:#4B5563;cursor:not-allowed}
+
+/* ── RIGHT: Main content area ── */
+#main-panel{flex:1;height:100%;display:flex;flex-direction:column;overflow:hidden;background:#060912}
+
+/* Title bar */
+#title-bar{
+  display:flex;align-items:flex-end;justify-content:space-between;
+  padding:14px 20px 10px;border-bottom:1px solid #1A2334;flex-shrink:0;
+}
+.tb-head{font-size:20px;font-weight:700;color:#F5F5F4;font-family:Inter,sans-serif;line-height:1.2}
+.tb-sub{font-size:11px;color:#64748B;font-family:"JetBrains Mono",monospace;margin-top:3px;min-height:14px}
+.tb-actions{display:flex;gap:8px}
+.tb-btn{
+  font-family:"JetBrains Mono",monospace;font-size:11px;
+  padding:5px 12px;border-radius:5px;border:1px solid #1E2A42;
+  background:#0A1018;color:#94A3B8;cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.tb-btn:hover{border-color:#2D3F5F;color:#F5F5F4}
+
+/* Progress bar */
+#prog{height:2px;background:#0A1018;flex-shrink:0}
+#prog-fill{height:100%;background:#14B8A6;width:0;transition:width .2s}
+
+/* Status bar */
+#status-bar{
+  display:flex;align-items:center;gap:10px;
+  padding:4px 20px;height:26px;background:#07090F;
+  border-bottom:1px solid #1A2334;flex-shrink:0;
+  font-size:11px;color:#4B5563;overflow:hidden;font-family:"JetBrains Mono",monospace;
+}
+.s-dot{width:6px;height:6px;border-radius:50%;background:#374151;display:inline-block;flex-shrink:0}
+.s-dot.live{background:#14B8A6;animation:pulse 2s infinite}
+.s-dot.spin{background:#F59E0B;animation:pulse .5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
+#s-txt{color:#64748B}
+#s-sp{flex:1}
+.s-chip{padding:1px 8px;border-radius:10px;font-size:10px;font-family:"JetBrains Mono",monospace;display:none}
+.s-chip.bull{background:rgba(20,184,166,.1);border:1px solid rgba(20,184,166,.25);color:#14B8A6}
+.s-chip.bear{background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.25);color:#F43F5E}
+.s-chip.tot{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.25);color:#38BDF8}
+
+/* Summary row */
+#sum-row{
+  display:flex;align-items:stretch;background:#07090F;
+  border-bottom:1px solid #1A2334;flex-shrink:0;overflow-x:auto;
+}
+.sc{
+  padding:7px 14px;border-right:1px solid #1A2334;cursor:pointer;
+  user-select:none;transition:background .12s;position:relative;min-width:90px;
+}
+.sc:hover{background:#0A1018}
+.sc.active{background:#0A1018;box-shadow:inset 0 -2px 0 #14B8A6}
+.sc-l{font-size:9px;color:#4B5563;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.sc-v{font-size:15px;font-weight:700;font-family:"JetBrains Mono",monospace}
+.sc-s{font-size:9px;color:#374151;margin-top:1px}
+.sc-acc{position:absolute;left:0;top:0;bottom:0;width:2px;border-radius:0 1px 1px 0}
+
+/* Table area */
+#tbl-wrap{flex:1;overflow:auto}
+#tbl-wrap::-webkit-scrollbar{width:4px;height:4px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead{position:sticky;top:0;z-index:10}
+th{
+  background:#0A1018;padding:6px 10px;text-align:right;
+  font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:.04em;
+  border-right:1px solid #1A2334;border-bottom:1px solid #1E2A42;
+  white-space:nowrap;cursor:pointer;user-select:none;font-family:Inter,sans-serif;
+}
+th:hover{color:#F5F5F4}
+th.sorted{color:#14B8A6}
+th:first-child{text-align:left}
+tbody tr{border-bottom:1px solid #1A2334;transition:background .07s}
+tbody tr:hover{background:#0A1018}
+td{padding:5px 10px;text-align:right;border-right:1px solid #1A2334;white-space:nowrap;font-family:"JetBrains Mono",monospace}
+td:first-child{text-align:left;font-family:Inter,sans-serif}
+.t-sym{font-weight:700;color:#38BDF8;font-size:12px;cursor:pointer;font-family:"JetBrains Mono",monospace}
+.t-sym:hover{text-decoration:underline}
+.t-name{font-size:10px;color:#4B5563;font-weight:400;font-family:Inter,sans-serif;margin-left:4px}
+.up{color:#14B8A6}.dn{color:#F43F5E}.ne{color:#64748B}
+.sig-bull{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;background:rgba(20,184,166,.1);color:#14B8A6;border:1px solid rgba(20,184,166,.3);cursor:default}
+.sig-bull2{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;background:rgba(20,184,166,.18);color:#14B8A6;border:2px solid rgba(20,184,166,.6);cursor:default}
+.sig-bear{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;background:rgba(244,63,94,.1);color:#F43F5E;border:1px solid rgba(244,63,94,.3);cursor:default}
+.sig-bear2{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;background:rgba(244,63,94,.18);color:#F43F5E;border:2px solid rgba(244,63,94,.6);cursor:default}
+.sig-neut{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;background:rgba(100,116,139,.1);color:#64748B;border:1px solid rgba(100,116,139,.2);cursor:default}
+.sig-bull,.sig-bull2,.sig-bear,.sig-bear2,.sig-neut{transition:opacity .1s}
+.sig-bull:hover,.sig-bull2:hover,.sig-bear:hover,.sig-bear2:hover{opacity:.85}
+
+/* ── Signal Hover Panel ───────────────────────────────────────────────────── */
+#sig-panel{
+  position:fixed;z-index:9999;width:290px;
+  background:#0f1623;border:1px solid #1e3a5f;border-radius:10px;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);padding:14px 16px;
+  pointer-events:none;opacity:0;transition:opacity .15s;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+#sig-panel.visible{opacity:1}
+.sp-headline{font-size:13px;font-weight:700;color:#fff;margin-bottom:4px}
+.sp-summary{font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:10px;border-bottom:1px solid #1e293b;padding-bottom:10px}
+.sp-why{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;font-weight:600}
+.sp-row{display:flex;align-items:flex-start;gap:7px;margin-bottom:5px;font-size:11px;color:#cbd5e1;line-height:1.4}
+.sp-icon{flex-shrink:0;margin-top:1px}
+.sp-none{font-size:11px;color:#374151;font-style:italic}
+
+/* Empty state */
+.empty-state{padding:60px 20px;text-align:center;color:#4B5563}
+.empty-icon{font-family:"Material Symbols Outlined";font-size:40px;margin-bottom:12px;opacity:.3;display:block}
+.empty-title{font-size:14px;color:#64748B;margin-bottom:6px;font-family:Inter,sans-serif}
+.empty-sub{font-size:12px;color:#374151;line-height:1.6;font-family:Inter,sans-serif}
+
+/* Toast */
+#toast{position:fixed;bottom:20px;right:20px;z-index:9999;padding:8px 16px;border-radius:6px;font-size:12px;display:none;font-family:Inter,sans-serif}
+#toast.ok{background:#052010;border:1px solid #14B8A6;color:#14B8A6}
+#toast.err{background:#180505;border:1px solid #F43F5E;color:#F43F5E}
+
+/* ── Strategy accordion ── */
+.strat-sec-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  width:100%;padding:0 0 4px;background:transparent;border:none;
+  cursor:pointer;user-select:none;
+}
+.strat-sec-lbl{
+  font-size:9px;color:#4B5563;text-transform:uppercase;
+  letter-spacing:.08em;font-weight:700;
+}
+.strat-sec-hdr:hover .strat-sec-lbl{color:#94A3B8}
+.strat-arrow-icon{font-size:9px;color:#4B5563;transition:transform .15s;line-height:1;flex-shrink:0}
+.strat-arrow-icon.open{transform:rotate(90deg);color:#94A3B8}
+
+.strat-grp-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  width:100%;padding:6px 16px;background:transparent;
+  border:none;border-top:1px solid #1A2334;
+  cursor:pointer;user-select:none;
+  font-family:Inter,sans-serif;font-size:11px;font-weight:600;color:#64748B;
+  transition:color .12s;
+}
+.strat-grp-hdr:hover{color:#CBD5E1;background:rgba(255,255,255,.02)}
+.strat-grp-hdr.open{color:#F5F5F4}
+.strat-grp-items{display:none;padding:2px 0 4px}
+
+.strat-btn{
+  display:block;width:100%;text-align:left;
+  font-family:Inter,sans-serif;font-size:11px;font-weight:500;
+  padding:5px 16px 5px 28px;border:none;border-left:2px solid transparent;
+  background:transparent;color:#64748B;cursor:pointer;transition:all .12s;
+}
+.strat-btn:hover{color:#CBD5E1;background:rgba(255,255,255,.03)}
+.strat-btn.active{
+  color:#fff;background:rgba(20,184,166,.2);
+  border-left-color:#14B8A6;border-left-width:3px;font-weight:700;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.5),inset 0 0 0 1px rgba(20,184,166,.3);
+}
+.strat-btn.active::before{content:'▶ ';font-size:8px;color:#14B8A6;margin-right:2px;}
+
+/* Disabled-signal state: greyed out when batch has no data for this strategy */
+.preset-btn.sig-disabled,.strat-btn.sig-disabled{
+  opacity:.35;color:#4B5563 !important;
+  border-color:#1A2334 !important;background:transparent !important;
+  box-shadow:none !important;cursor:not-allowed;transform:none !important;
+  text-decoration:line-through;
+}
+.preset-btn.sig-disabled::after{content:' ✕' !important;color:#4B5563 !important;}
+.strat-btn.sig-disabled::before{content:'○ ' !important;color:#4B5563 !important;font-size:9px;}
+
+/* ── Sort indicator on th ── */
+th.sorted{color:#14B8A6}
+th .sort-ind{opacity:.5;font-size:8px;margin-left:3px}
+</style>
+</head>
+<body>
+
+<!-- ═══ AUTH GATE ═══ -->
+<script>
+(function(){
+  try {
+    for(var i=0;i<localStorage.length;i++){
+      var k=localStorage.key(i);
+      if(k&&k.startsWith('sb-')&&k.endsWith('-auth-token')){
+        var v=localStorage.getItem(k);
+        if(v&&v.length>10){document.documentElement.classList.add('authed');break;}
+      }
+    }
+  }catch(e){}
+  if(!document.documentElement.classList.contains('authed')){
+    window.location.replace('/');
+  }
+})();
+</script>
+
+<!-- ═══ SHARED HEADER (nav + tape + index strip) ═══ -->
+<div id="sv-hdr"></div>
+
+<!-- ═══ APP SHELL ═══ -->
+<div id="app">
+
+  <!-- TWO-COLUMN LAYOUT -->
+  <div id="screen-shell">
+
+    <!-- LEFT: Filter sidebar -->
+    <div id="filter-panel">
+      <div class="fp-hd">
+        <span class="fp-title">Filters</span>
+        <button class="fp-clear" id="clearBtn">↺ Clear all</button>
+      </div>
+      <div class="fp-body">
+
+        <!-- Saved Scans — load / save / delete user-named filter combos -->
+        <div class="fs-section" id="saved-scans-section" style="padding-bottom:4px;">
+          <div class="fs-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span>📋 Saved Scans</span>
+            <button id="save-scan-btn" type="button"
+                    style="background:rgba(20,184,166,.1);border:1px solid #14B8A6;color:#14B8A6;border-radius:5px;padding:3px 10px;font-size:10px;font-weight:700;cursor:pointer;"
+                    title="Save current filters / preset / strategy as a named scan">+ Save</button>
+          </div>
+          <div id="saved-scans-list" style="margin-top:6px;display:flex;flex-direction:column;gap:3px;"></div>
+        </div>
+
+        <!-- My Screeners — user's Vizardis screeners saved from the monitor -->
+        <div class="fs-section" id="vzd-user-screeners-section" style="padding-bottom:4px;display:none;">
+          <div class="fs-label" style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+            <span>⚡ My Screeners</span>
+            <span id="vzd-user-screeners-count" style="font-size:9px;color:#334155;background:#1a2235;border:1px solid #252f47;border-radius:10px;padding:1px 6px"></span>
+          </div>
+          <div id="vzd-user-screeners-list" style="display:flex;flex-direction:column;gap:3px;"></div>
+        </div>
+
+        <!-- Strategies accordion -->
+        <div class="fs-section" id="strat-section" style="padding-bottom:4px">
+          <button class="strat-sec-hdr" id="strat-sec-hdr" onclick="toggleStratSection()">
+            <span class="strat-sec-lbl">Strategies</span>
+            <span class="strat-arrow-icon" id="strat-sec-arrow">▶</span>
+          </button>
+          <div id="strat-list" style="display:none;margin:0 -16px"></div>
+        </div>
+
+        <!-- Asset Type -->
+        <div class="fs-section">
+          <div class="fs-label">Asset Type</div>
+          <div class="type-row">
+            <button class="type-btn on" data-type="stocks">Stocks</button>
+            <button class="type-btn" data-type="etfs">ETFs</button>
+          </div>
+        </div>
+
+        <!-- Timeframe — HIDDEN: intraday data pipeline not yet wired up; only EOD works.
+             Re-enable when ta_cache supports 1H/15M/5M aggregations. -->
+        <div class="fs-section" style="display:none">
+          <div class="fs-label">Timeframe</div>
+          <div class="tf-row">
+            <button class="tf-btn on" data-tf="day">EOD</button>
+            <button class="tf-btn" data-tf="1H">1H</button>
+            <button class="tf-btn" data-tf="15">15M</button>
+            <button class="tf-btn" data-tf="5">5M</button>
+          </div>
+        </div>
+
+        <!-- Quick Presets — each maps to a backend strategy ID via PRESET_TO_STRATEGY.
+             VCP & 52-Week High require high52 column (populated weekly by compute-52w-highs).
+             Removed: Episodic Pivot, Volume Surge — no backend strategy yet. -->
+        <div class="fs-section">
+          <div class="fs-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span>Quick Presets</span>
+            <button id="vizsignal-help-toggle" type="button"
+                    style="background:transparent;border:1px solid #2D3F5F;color:#94A3B8;border-radius:50%;width:18px;height:18px;font-size:10px;cursor:pointer;line-height:1;padding:0;"
+                    title="What do VizSignal tiers mean?">?</button>
+          </div>
+          <!-- VizSignal explainer — collapsed by default, toggled by the ? button -->
+          <div id="vizsignal-help" style="display:none;font-size:11px;line-height:1.5;color:#94A3B8;background:rgba(167,139,250,.06);border:1px solid rgba(167,139,250,.3);border-radius:6px;padding:10px 12px;margin-bottom:8px;">
+            <div style="font-weight:700;color:#A78BFA;margin-bottom:6px;">★ VizSignal — Plain-English Guide</div>
+            <div style="margin-bottom:8px;">VizSignal is a proprietary swing-trade signal that finds <b>oversold bottoms</b> to enter, then flags <b>rollovers</b> to exit.</div>
+            <div style="margin-bottom:8px;font-weight:700;color:#22C55E;">▶ Buy side (3 tiers — decreasing strength):</div>
+            <div style="margin-left:10px;margin-bottom:4px;"><b style="color:#22C55E;">🟢🟢 VizSignal - Strong Buy</b> — <b style="color:#22C55E;">WinRate: 63%</b>. Just-spotted bottom, last 1–3 days. +3.25% avg 20-day return.</div>
+            <div style="margin-left:10px;margin-bottom:4px;"><b style="color:#38BDF8;">🟢 VizSignal - Buy</b> — <b style="color:#22C55E;">WinRate: 57%</b>. Bottom from 4–10 days ago, still valid. +1.75% avg 20-day return.</div>
+            <div style="margin-left:10px;margin-bottom:10px;"><b style="color:#94A3B8;">🟢 VizSignal - Weak Buy</b> — <b style="color:#22C55E;">WinRate: 53%</b>. Older signal on watchlist. +1.07% avg. Use as research input.</div>
+            <div style="margin-bottom:6px;font-weight:700;color:#EF4444;">▶ Sell side (2 tiers):</div>
+            <div style="margin-left:10px;margin-bottom:4px;"><b style="color:#EF4444;">🔴🔴 VizSignal - Strong Sell</b> — Three red candles fired AFTER a recent buy → close the trade.</div>
+            <div style="margin-left:10px;margin-bottom:10px;"><b style="color:#F43F5E;">🔴 VizSignal - Sell</b> — Three red candles regardless of prior buy. Bearish-rollover warning.</div>
+            <div style="font-size:10px;color:#64748B;font-style:italic;border-top:1px solid rgba(167,139,250,.2);padding-top:7px;">How it works: Pass 1 flags pivot troughs where RSI ≤ 46. Pass 2 watches for 3 consecutive red candles after a buy fires. Backtest: 100 stocks, 2022–2025.</div>
+          </div>
+          <div class="preset-grid">
+            <button class="preset-btn gold" data-preset="smart_rsi_7" data-needs="rsi"
+                    title="Smart RSI** (RSI 7 Recovery-Cross) — Premium backtested strategy. Entry: RSI(6) crosses above RSI(14) AND was oversold (<35) within the last 3 bars AND RSI(6) > 35 at cross (no falling knife). Exit: mirror with overbought. Stop-loss: -10%. 4-year MRVL backtest: 65.2% win rate, profit factor 2.04, +124.63% total return on 69 trades.">Smart RSI** (RSI 7)</button>
+            <button class="preset-btn gold" data-preset="smart_rsi_5" data-needs="rsi"
+                    title="Smart RSI* (RSI 5 Recovery-Cross) — Higher-frequency variant of Smart RSI**. Same rule combo but using RSI 5 as the fast line. 4-year MRVL backtest: 59.8% win rate, profit factor 1.94, +151.55% total return on 117 trades. More signals, slightly lower per-trade quality than RSI 7.">Smart RSI* (RSI 5)</button>
+            <button class="preset-btn gold" data-preset="vizsignal_strong_buy"
+                    title="VizSignal - Strong Buy (WinRate: 63%) — Newly-fired buy signal. Price found a bottom in the last 1–3 trading days with RSI in oversold territory (≤46). Highest-conviction tier (2022–2025 backtest, 100 stocks).">🟢🟢 VizSignal - Strong Buy</button>
+            <button class="preset-btn gold" data-preset="vizsignal_buy"
+                    title="VizSignal - Buy (WinRate: 57%) — Buy signal still in play, fired 4–10 days ago. Mid-conviction tier.">🟢 VizSignal - Buy</button>
+            <button class="preset-btn gold" data-preset="vizsignal_weak_buy"
+                    title="VizSignal - Weak Buy (WinRate: 53%) — Older buy signal still on watchlist. Lowest-conviction tier; use as research input, not direct entries.">🟢 VizSignal - Weak Buy</button>
+            <button class="preset-btn" data-preset="vizsignal_strong_sell"
+                    title="VizSignal - Strong Sell — Three red candles fired AFTER a recent VizSignal buy. The bottom thesis has rolled over — close the trade.">🔴🔴 VizSignal - Strong Sell</button>
+            <button class="preset-btn" data-preset="vizsignal_sell"
+                    title="VizSignal - Sell — Three red candles in any context (no prior buy required). Bearish-rollover warning.">🔴 VizSignal - Sell</button>
+            <button class="preset-btn" data-preset="golden_cross" data-needs="sma50,sma200"
+                    title="Golden Cross — Tickers where SMA50 has crossed above SMA200, signaling a long-term bullish regime change.">⚡ Golden Cross</button>
+            <button class="preset-btn" data-preset="death_cross"  data-needs="sma50,sma200"
+                    title="Death Cross — Tickers where SMA50 has crossed below SMA200, signaling a long-term bearish regime change.">🔻 Death Cross</button>
+            <button class="preset-btn" data-preset="vcp"          data-needs="sma50,sma200,rsi,high52"
+                    title="VCP (Volatility Contraction) — Minervini-style Stage-2 setup: price ≥ 75% of 52-week high, above SMA50 and SMA200, golden cross, RSI ≥ 50, volume not severely thin. Ideal accumulation candidates.">◈ VCP (Volatility Contraction)</button>
+            <button class="preset-btn" data-preset="high_52w"     data-needs="high52"
+                    title="Near 52-Week High — Tickers within 5% of their trailing 52-week high. Surfaces stocks in confirmed uptrends pushing into new territory.">🏔 Near 52-Week High</button>
+            <button class="preset-btn" data-preset="rsi_oversold" data-needs="rsi"
+                    title="RSI Oversold Bounce — RSI ≤ 35 with bullish bias and price ≥ $5. Mean-reversion entries on healthy stocks.">📉 RSI Oversold Bounce</button>
+            <button class="preset-btn" data-preset="ttm_squeeze"  data-needs="rsi,macd_h"
+                    title="TTM Squeeze — Low volatility compression (ADX ≤ 20, RSI 40–60). Identifies coiling setups awaiting a breakout direction.">💥 TTM Squeeze</button>
+            <button class="preset-btn" data-preset="macd_bull"    data-needs="macd_h"
+                    title="MACD Bullish Cross — Tickers where MACD histogram has turned positive with RSI ≥ 50. Fresh momentum-entry candidates.">📈 MACD Bullish Cross</button>
+            <button class="preset-btn" data-preset="macd_bear"    data-needs="macd_h"
+                    title="MACD Bearish Cross — MACD histogram negative with RSI ≤ 50. Short / hedge candidates or exit warnings on existing longs.">📉 MACD Bearish Cross</button>
+            <button class="preset-btn" data-preset="vol_spike"
+                    title="Vol Spike — Today's volume ≥ 3× the 20-day average (price ≥ $5 to filter pump-and-dumps). Catches news, earnings reactions, and institutional accumulation. Combine with momentum filters for breakout confirmation.">⚡ Vol Spike (≥3× avg)</button>
+          </div>
+        </div>
+
+        <!-- Price & Volume -->
+        <div class="fs-section">
+          <div class="fs-label">Price</div>
+          <div class="filter-row">
+            <div class="filter-inputs">
+              <input class="fi" id="f-min-price" type="number" placeholder="Min" min="0"/>
+              <span class="f-range-sep">–</span>
+              <input class="fi" id="f-max-price" type="number" placeholder="Max" min="0"/>
+            </div>
+          </div>
+          <div class="fs-label" style="margin-top:8px">Min Relative Volume <span style="color:#64748B;font-weight:400">(× 20-day avg)</span></div>
+          <div class="filter-row">
+            <div class="filter-inputs">
+              <input class="fi" id="f-min-vol" type="number" placeholder="e.g. 1000000 = 1.0×" style="width:140px" step="100000"/>
+            </div>
+          </div>
+        </div>
+
+        <!-- Technical Filters -->
+        <div class="fs-section">
+          <div class="fs-label">RSI (14)</div>
+          <div class="filter-row">
+            <div class="filter-inputs">
+              <input class="fi" id="f-rsi-min" type="number" placeholder="Min" min="0" max="100"/>
+              <span class="f-range-sep">–</span>
+              <input class="fi" id="f-rsi-max" type="number" placeholder="Max" min="0" max="100"/>
+            </div>
+          </div>
+        </div>
+
+        <div class="fs-section">
+          <div class="fs-label">Signal Bias</div>
+          <div class="filter-row">
+            <select class="fsel" id="f-bias">
+              <option value="">Any</option>
+              <option value="Bullish">Buy</option>
+              <option value="Bearish">Bearish</option>
+              <option value="Neutral">Neutral</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="fs-section">
+          <div class="fs-label">Market Cap</div>
+          <div class="filter-row">
+            <select class="fsel" id="f-mktcap">
+              <option value="">Any</option>
+              <option value="mega">Mega (&gt;$200B)</option>
+              <option value="large">Large ($10B–$200B)</option>
+              <option value="mid">Mid ($2B–$10B)</option>
+              <option value="small">Small ($300M–$2B)</option>
+              <option value="micro">Micro (&lt;$300M)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="fs-section">
+          <div class="fs-label">Sector</div>
+          <div class="filter-row">
+            <select class="fsel" id="f-sector">
+              <option value="">All Sectors</option>
+              <option value="Technology">Technology</option>
+              <option value="Healthcare">Healthcare</option>
+              <option value="Financials">Financials</option>
+              <option value="Consumer Discretionary">Consumer Disc.</option>
+              <option value="Consumer Staples">Consumer Staples</option>
+              <option value="Energy">Energy</option>
+              <option value="Industrials">Industrials</option>
+              <option value="Materials">Materials</option>
+              <option value="Utilities">Utilities</option>
+              <option value="Real Estate">Real Estate</option>
+              <option value="Communication">Communication</option>
+            </select>
+          </div>
+        </div>
+
+      </div><!-- /fp-body -->
+
+      <!-- Scan actions -->
+      <div class="fp-actions">
+        <button id="scanBtn" disabled>▶ Run Screener</button>
+      </div>
+    </div><!-- /filter-panel -->
+
+    <!-- RIGHT: Main content -->
+    <div id="main-panel">
+
+      <!-- Title bar -->
+      <div id="title-bar">
+        <div>
+          <div class="tb-head">Stock Screener</div>
+          <div class="tb-sub" id="filter-summary">Select filters and run scan</div>
+        </div>
+        <div class="tb-actions">
+          <button class="tb-btn" id="exportBtn">⬇ Export CSV</button>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div id="prog"><div id="prog-fill"></div></div>
+
+      <!-- Data readiness banner (hidden unless batch running or low coverage) -->
+      <div id="data-banner"></div>
+
+      <!-- Status bar -->
+      <div id="status-bar">
+        <span class="s-dot" id="s-dot"></span>
+        <span id="s-txt">Ready — set filters and click Run Screener</span>
+        <div id="s-sp"></div>
+        <span class="s-chip tot" id="c-tot"></span>
+        <span class="s-chip bull" id="c-bull"></span>
+        <span class="s-chip bear" id="c-bear"></span>
+      </div>
+
+      <!-- Summary tiles -->
+      <div id="sum-row">
+        <div class="sc active" id="sc-all">
+          <div class="sc-acc" style="background:#64748B"></div>
+          <div class="sc-l">Universe</div>
+          <div class="sc-v" id="s-uni">—</div>
+          <div class="sc-s">tickers</div>
+        </div>
+        <div class="sc" id="sc-show">
+          <div class="sc-acc" style="background:#38BDF8"></div>
+          <div class="sc-l">Showing</div>
+          <div class="sc-v" id="s-show">—</div>
+          <div class="sc-s">results</div>
+        </div>
+        <div class="sc" id="sc-bull">
+          <div class="sc-acc" style="background:#14B8A6"></div>
+          <div class="sc-l">Buy</div>
+          <div class="sc-v" id="s-bull">—</div>
+          <div class="sc-s">signals</div>
+        </div>
+        <div class="sc" id="sc-bear">
+          <div class="sc-acc" style="background:#F43F5E"></div>
+          <div class="sc-l">Bearish</div>
+          <div class="sc-v" id="s-bear">—</div>
+          <div class="sc-s">signals</div>
+        </div>
+      </div>
+
+      <!-- Results table -->
+      <div id="tbl-wrap">
+        <table id="results-tbl">
+          <thead>
+            <tr>
+              <th data-col="ticker"      data-label="Ticker"   style="text-align:left">Ticker</th>
+              <th data-col="price"       data-label="Price">Price</th>
+              <th data-col="change_pct"  data-label="Change">Change</th>
+              <th data-col="signal_bias" data-label="Signal">Signal</th>
+              <th data-col="rsi"         data-label="RSI">RSI</th>
+              <th data-col="pct_sma20"   data-label="% SMA20" title="% above (+) or below (−) SMA20. OB+ Bull: >+12%. OB Bull: >+5%.">% SMA20</th>
+              <th data-col="sma200"      data-label="SMA200">SMA200</th>
+              <th data-col="vol_ratio"   data-label="Vol Ratio">Vol Ratio</th>
+              <th data-col="macd_h"      data-label="MACD">MACD</th>
+              <th data-col="adx14"       data-label="ADX">ADX</th>
+            </tr>
+          </thead>
+          <tbody id="results-body">
+            <tr><td colspan="10">
+              <div class="empty-state">
+                <span class="empty-icon">manage_search</span>
+                <div class="empty-title">Ready to scan</div>
+                <div class="empty-sub">Set your filters in the sidebar and click Run Screener.<br>Results appear here — no client-side computation required.</div>
+              </div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div><!-- /main-panel -->
+  </div><!-- /screen-shell -->
+</div><!-- /app -->
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+// ─── SUPABASE CONFIG ──────────────────────────────────────────────────────────
+const SUPA_URL  = 'https://hkamukkkkpqhdpcradau.supabase.co';
+const SUPA_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrYW11a2tra3BxaGRwY3JhZGF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwMDMxMzMsImV4cCI6MjA4OTU3OTEzM30.bvdk2U-oBW5bxF3uGqfdhXIZ8GdeGWmhJzUqPCC8tjY';
+const _sb = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+const state = {
+  activeType:     'stocks',
+  activeTf:       'day',
+  activePreset:   null,
+  activeStrategy: null,   // strategy id, e.g. 'rsi_breakout'
+  results:        [],
+  scanning:       false,
+  sort:           { col: null, dir: 'desc' },
+};
+
+// ─── SCREENER HELPER ──────────────────────────────────────────────────────────
+class ScreenerHelper {
+  constructor(base = '/api/screener') { this._base = base; }
+
+  async getStrategies() {
+    const r = await fetch(`${this._base}/strategies`);
+    if (!r.ok) throw new Error('Failed to load strategies');
+    return r.json();
+  }
+
+  async run(strategyId, type = 'stocks') {
+    const p = new URLSearchParams({ strategy: strategyId, type });
+    const r = await fetch(`${this._base}/run?${p}`);
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({ error: 'Screener error' }));
+      throw new Error(err.error || 'Screener failed');
+    }
+    return r.json();
+  }
+}
+const _screenerHelper = new ScreenerHelper();
+
+// ─── PRESET → BACKEND STRATEGY MAPPING ───────────────────────────────────────
+// Each Quick Preset button maps to a backend strategy ID in SCREENER_STRATEGIES.
+// To add a preset: ensure the strategy exists server-side, then add it here.
+const PRESET_TO_STRATEGY = {
+  vizsignal_strong_buy:  'smart_candle_fresh',
+  vizsignal_buy:         'smart_candle_active',
+  vizsignal_weak_buy:    'smart_candle_watch',
+  vizsignal_strong_sell: 'smart_candle_sell',
+  vizsignal_sell:        'smart_candle_sell_raw',
+  smart_rsi_7:  'smart_rsi_7',
+  smart_rsi_5:  'smart_rsi_5',
+  golden_cross: 'golden_cross',
+  death_cross:  'death_cross',
+  vcp:          'vcp',
+  high_52w:     'high_52w',
+  rsi_oversold: 'oversold_bounce',
+  ttm_squeeze:  'low_vol_squeeze',
+  macd_bull:    'macd_bullish',
+  macd_bear:    'macd_bearish',
+  vol_spike:    'vol_spike',
+};
+
+// ─── STRATEGY TOOLTIPS ────────────────────────────────────────────────────────
+// Hover-text shown on accordion strategy buttons. Empty string = no tooltip.
+// To add: include the backend strategy ID (matches SCREENER_STRATEGIES key).
+const STRATEGY_TOOLTIPS = {
+  // VizSignal — proprietary B→S swing signal (RSI ≤ 46 trough → 3 reds for exit)
+  smart_candle_fresh:    'VizSignal - Strong Buy (WinRate: 63%) — Newly-spotted bottom (last 1–3 days). RSI was oversold (≤46) at the pivot. Highest-conviction tier: +3.25% avg 20-day return (2022–2025 backtest, 100 stocks).',
+  smart_candle_active:   'VizSignal - Buy (WinRate: 57%) — Bottom found 4–10 days ago, still considered active. Mid-conviction tier: +1.75% avg 20-day return.',
+  smart_candle_watch:    'VizSignal - Weak Buy (WinRate: 53%) — Older buy signal still on watchlist. Lowest-conviction tier: +1.07% avg 20-day return. Use as research input, not direct entries.',
+  smart_candle_sell:     'VizSignal - Strong Sell — Three red candles fired AFTER a recent VizSignal buy. Time to close the trade — the bottom thesis has rolled over.',
+  smart_candle_sell_raw: 'VizSignal - Sell — Three red candles in any context (no prior buy required). Bearish-rollover warning, not a position-exit signal.',
+
+  // Smart RSI — premium backtested RSI Recovery-Cross strategies
+  smart_rsi_7: 'Smart RSI** (RSI 7) — Recovery-Cross + LB=3 + No-Falling-Knife + Stop=-10%. Premium tier: 65.2% win rate, profit factor 2.04, +124.63% total return on 4-year MRVL backtest (69 trades). Entry: RSI(6) crosses above RSI(14) AND oversold (<35) within last 3 bars AND RSI(6) > 35 at cross. Mirror for exit.',
+  smart_rsi_5: 'Smart RSI* (RSI 5) — Higher-frequency variant of Smart RSI**. Same rule combo with RSI 5 as the fast line. 4-year MRVL backtest: 59.8% win rate, profit factor 1.94, +151.55% return on 117 trades. More signals, slightly lower per-trade quality.',
+
+  // Trend Following
+  golden_cross:    'Golden Cross — SMA50 has crossed above SMA200. Long-term bullish regime change.',
+  death_cross:     'Death Cross — SMA50 has crossed below SMA200. Long-term bearish regime change.',
+  vcp:             'VCP — Minervini Stage-2 setup: price ≥ 75% of 52w high, above SMA50/200, golden cross, RSI ≥ 50, healthy volume.',
+  high_52w:        'Near 52-Week High — Tickers within 5% of their trailing 52-week high.',
+  minervini_lite:  'Trend Template — price > SMA50 > SMA200, ADX ≥ 20, RSI ≥ 50. Simplified Minervini stage-2 filter.',
+  ema_stack_bull:  'EMA Stack Bull — EMA9 > EMA20 > EMA50 (3-EMA bullish alignment).',
+  ema_stack_bear:  'EMA Stack Bear — EMA9 < EMA20 < EMA50 (3-EMA bearish alignment).',
+  pullback_50ma:   'Pullback to 50 MA — Uptrend (price > SMA200) currently within ±5% of SMA50 — classic re-entry zone.',
+  above_200ma:     'Above 200 MA — price > SMA200 with positive MACD histogram and RSI ≥ 50.',
+  below_200ma:     '200 MA Breakdown — price below SMA200 with negative MACD.',
+  tdf_early_up:    'Early Uptrend — TDF (Trend Duration Forecast) shows long direction with progress ≤ 40%. Early-stage trends.',
+  tdf_mid_up:      'Riding the Trend — TDF long with progress 40–70%. Trend in its strongest phase.',
+  tdf_late_up:     'Trend Completion — TDF long with progress ≥ 70%. Late-stage; consider profit-taking.',
+
+  // Momentum
+  rsi_breakout:    'RSI Breakout — RSI 50–65 with positive MACD and ADX ≥ 20. Fresh momentum entries.',
+  macd_bullish:    'MACD Bullish Cross — MACD histogram > 0 with RSI ≥ 50.',
+  macd_rsi_bull:   'MACD + RSI Confluence — MACD > 0, RSI ≥ 55, ADX ≥ 20.',
+  macd_bearish:    'MACD Bearish Cross — MACD histogram < 0 with RSI ≤ 50.',
+  strong_trend:    'Strong Trend — ADX ≥ 30 with RSI ≥ 50.',
+  bullish_momentum:'Bullish Momentum — RSI ≥ 60, ADX ≥ 25, 5-day momentum positive.',
+  power_breakout:  'Power Breakout — RSI ≥ 55, MACD > 0, ADX ≥ 25, Stoch K ≥ 50. Multi-indicator momentum confluence.',
+  ema_macd_bull:   'EMA Stack + MACD — EMA9 > EMA20 > EMA50 with MACD > 0.',
+
+  // Mean Reversion
+  ob_plus_bull:    'OB+ Bull — Overextended bullish: RSI ≥ 78 AND price > 12% above SMA20. Backtest accuracy 63% at 20 days.',
+  ob_bull:         'OB Bull — Overbought bullish: RSI ≥ 70 AND price > 5% above SMA20. Mean-reversion candidates.',
+  ob_plus_bear:    'OB+ Bear — Overextended bearish: RSI ≤ 22 AND price > 15% below SMA50.',
+  ob_bear:         'OB Bear — Oversold bearish: RSI ≤ 30 AND price > 7% below SMA50.',
+  oversold_bounce: 'Oversold Bounce — RSI ≤ 35 with Stoch K ≤ 25. Classic mean-reversion entries.',
+  deep_oversold:   'Deep Oversold — RSI ≤ 25. Extreme bottoms.',
+  stoch_oversold:  'Stoch Oversold — Stoch K ≤ 20 with RSI ≤ 45.',
+  rsi_recovery:    'RSI Recovery — RSI 35–50 with positive MACD. Early reversal signal.',
+  overbought:      'Overbought Alert — RSI ≥ 70 with Stoch K ≥ 75. Caution / potential exits.',
+
+  // Volatility
+  low_vol_squeeze: 'Volatility Squeeze — Low ADX (≤ 20) with RSI 40–60. Pre-breakout coiling.',
+  pre_breakout:    'Pre-Breakout Coil — ADX 15–25, RSI 45–55. Watching for direction.',
+  range_expansion: 'Range Expansion — ADX ≥ 40. High-volatility breakouts in progress.',
+  high_momentum:   'High Momentum — ADX ≥ 35 with positive MACD.',
+  bb_breakout:     'Bollinger Breakout — Bollinger position ≥ 88% with ADX ≥ 20.',
+  bb_reversal:     'BB Lower Band Bounce — Bollinger position ≤ 12% with RSI 25–40. Mean reversion off lower band.',
+  vol_spike:       'Volume Spike — Today\'s volume ≥ 3× the 20-day average (price ≥ $5). Catches news, earnings, institutional moves. Pair with momentum filters for breakout confirmation.',
+};
+
+// ─── CLIENT-SIDE FILTER APPLIER ──────────────────────────────────────────────
+// After receiving strategy results, apply user-defined filters from the form.
+// vol_ratio is used as a relative-volume proxy (no absolute volume in ta_cache).
+function applyClientFilters(rows) {
+  const f = readFilterForm();
+  if (!Object.keys(f).length) return rows;
+  return rows.filter(r => {
+    if (f.minPrice  != null && (r.price == null || r.price < f.minPrice))   return false;
+    if (f.maxPrice  != null && (r.price == null || r.price > f.maxPrice))   return false;
+    if (f.rsiMin    != null && (r.rsi   == null || r.rsi   < f.rsiMin))     return false;
+    if (f.rsiMax    != null && (r.rsi   == null || r.rsi   > f.rsiMax))     return false;
+    if (f.minVolRel != null && (r.vol_ratio == null || r.vol_ratio < f.minVolRel)) return false;
+    if (f.bias      && r.signal_bias !== f.bias)                            return false;
+    if (f.sector    && r.sector      !== f.sector)                          return false;
+    return true;
+  });
+}
+
+function readFilterForm() {
+  const f = {};
+  const minPx = parseFloat(document.getElementById('f-min-price').value);
+  const maxPx = parseFloat(document.getElementById('f-max-price').value);
+  const rsiMin = parseFloat(document.getElementById('f-rsi-min').value);
+  const rsiMax = parseFloat(document.getElementById('f-rsi-max').value);
+  const minVol = parseFloat(document.getElementById('f-min-vol').value);
+  const bias   = document.getElementById('f-bias').value;
+  const sector = document.getElementById('f-sector').value;
+  if (!isNaN(minPx))   f.minPrice  = minPx;
+  if (!isNaN(maxPx))   f.maxPrice  = maxPx;
+  if (!isNaN(rsiMin))  f.rsiMin    = rsiMin;
+  if (!isNaN(rsiMax))  f.rsiMax    = rsiMax;
+  // Reinterpret "Volume (min)" as relative-volume threshold:
+  //   1,000,000 → 1.0×    500,000 → 0.5×    2,000,000 → 2.0×
+  // since ta_cache stores vol_ratio (vs 20d avg) but not absolute volume.
+  if (!isNaN(minVol) && minVol > 0) f.minVolRel = minVol / 1_000_000;
+  if (bias)   f.bias   = bias;
+  if (sector) f.sector = sector;
+  return f;
+}
+
+// ─── USER SCREENERS (Vizardis) ─────────────────────────────────────────────────
+let _vzsToken = null;
+
+async function loadUserScreeners() {
+  const section = document.getElementById('vzd-user-screeners-section');
+  const listEl  = document.getElementById('vzd-user-screeners-list');
+  const countEl = document.getElementById('vzd-user-screeners-count');
+  if (!listEl || !_vzsToken) return;
+
+  try {
+    const resp = await fetch('/api/vizardis/user/screeners', {
+      headers: { Authorization: 'Bearer ' + _vzsToken },
+    });
+    if (!resp.ok) return;
+    const { screeners } = await resp.json();
+    if (!screeners || !screeners.length) return;
+
+    if (section) section.style.display = '';
+    if (countEl) countEl.textContent = screeners.length;
+
+    listEl.innerHTML = screeners.map(function(r) {
+      const lbl  = (r.label || r.combo_id || 'Screener').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const meta = [
+        r.win_rate_pct  != null ? Number(r.win_rate_pct).toFixed(1) + '% win'  : null,
+        r.horizon_days  != null ? r.horizon_days + 'd'                           : null,
+      ].filter(Boolean).join(' · ');
+      return '<button class="vzd-sc-btn" data-id="' + r.id + '" ' +
+        'style="width:100%;text-align:left;background:#0d1320;border:1px solid #1e2c42;border-radius:6px;' +
+        'padding:7px 10px;cursor:pointer;font-size:11px;font-weight:600;color:#818cf8;' +
+        'transition:background .12s,border-color .12s"' +
+        ' onmouseover="this.style.background=\'#141c2e\';this.style.borderColor=\'rgba(129,140,248,.4)\'"' +
+        ' onmouseout="this.style.background=\'#0d1320\';this.style.borderColor=\'#1e2c42\'">' +
+        '<div style="display:flex;align-items:center;gap:6px">' +
+          '<span style="font-size:12px">⚡</span>' +
+          '<span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + lbl + '</span>' +
+        '</div>' +
+        (meta ? '<div style="font-size:9px;color:#475569;margin-top:2px;margin-left:18px">' + meta + '</div>' : '') +
+      '</button>';
+    }).join('');
+
+    // Attach click handlers
+    listEl.querySelectorAll('.vzd-sc-btn').forEach(function(btn, i) {
+      btn.addEventListener('click', function() {
+        listEl.querySelectorAll('.vzd-sc-btn').forEach(function(b) {
+          b.style.background = '#0d1320'; b.style.borderColor = '#1e2c42'; b.style.color = '#818cf8';
+        });
+        btn.style.background  = 'rgba(129,140,248,.15)';
+        btn.style.borderColor = 'rgba(129,140,248,.5)';
+        btn.style.color       = '#e2e8f0';
+        const row = screeners[i];
+        if (window.VZDS && window.VZDS.run) {
+          window.VZDS.showBanner && window.VZDS.showBanner(row);
+          window.VZDS.run(row);
+        }
+      });
+    });
+  } catch(e) {
+    console.warn('[VZD] user screeners load error:', e);
+  }
+}
+
+// ─── AUTH ─────────────────────────────────────────────────────────────────────
+async function authInit() {
+  const { data: { session } } = await _sb.auth.getSession();
+  if (!session) { window.location.replace('/'); return; }
+  if (!SVTier.stGuard(_sb)) return;
+
+  _vzsToken = session.access_token || null;
+
+  const email    = session.user.email || '';
+  const initials = email.slice(0,2).toUpperCase();
+
+  // Load user profile for tier
+  let tier = 'free';
+  try {
+    const { data } = await _sb.from('user_profiles').select('tier_id,is_admin').eq('id', session.user.id).maybeSingle();
+    if (data?.is_admin) tier = 'admin';
+    else if (data?.tier_id) tier = data.tier_id;
+  } catch(_) {}
+
+  // Check admin
+  const isAdmin = email.toLowerCase() === 'fdcosta@yahoo.com' || tier === 'admin';
+  if (isAdmin) tier = 'admin';
+
+  // Mount shared header
+  window.__SV_ADMIN_ROUTE = '/ab4d46ffe2f67f31cc0d61784be93395';
+  window.__SV_ROUTES = {dash:'/83935753a5417982371618d9871e90e0',screener:'/4fb03ba01df9ab119f8f03bd10369a9f',charts:'/b667b3ce350b5507e504792dd2192d74',rotation:'/a69f2b56f9fa808895417e5aa5690ba0',backtest:'/1e00298aec7543f56b96ce75ee5fced1'};
+  SVHeader.mount({
+    activeTab: 'screener',
+    onSignOut: signOut,
+    onTickerSelect: openTicker,
+  });
+  SVHeader.setUser({ initials, tier });
+
+  // ── Guided hints ──────────────────────────────────────────────────────────
+  if (window.HintEngine) {
+    HintEngine.defineFlows('screener', {
+      main: [
+        {
+          target: '#filter-panel',
+          msg: 'This is the Filter Panel — set the financial criteria you care about: market cap, volume, momentum signals, and more.',
+          pos: 'right',
+          advance: 'button',
+        },
+        {
+          target: '#strat-section',
+          msg: 'Quick Presets give you one-click scan setups — bullish momentum, breakouts, value plays, and more. Gold-starred presets are backtested high-performers.',
+          pos: 'right',
+          advance: 'button',
+        },
+        {
+          target: '#scanBtn',
+          msg: 'When your filters are set, press Run Screener to scan the market. Results appear in the table on the right.',
+          pos: 'right',
+          advance: 'button',
+        },
+        {
+          target: '#main-panel',
+          msg: 'Screener results appear here. Click any ticker row to open its full chart in a new tab. Sort columns by clicking their headers.',
+          pos: 'left',
+          advance: 'button',
+        },
+        {
+          target: '#exportBtn',
+          msg: 'Export your scan results to a CSV file for further analysis in Excel or Google Sheets.',
+          pos: 'bottom',
+          advance: 'button',
+        },
+      ],
+    });
+    HintEngine.setDefaultFlow('main');
+    HintEngine.mountFloatToggle();
+
+    const _tourBtn = document.getElementById('svh-tour');
+    if (_tourBtn) _tourBtn.onclick = function() { HintEngine.start(); };
+
+    if (HintEngine.isEnabled()) {
+      const _SEEN = 'sv_screener_hint_seen';
+      if (!localStorage.getItem(_SEEN)) {
+        localStorage.setItem(_SEEN, '1');
+        setTimeout(function() { HintEngine.start(); }, 1400);
+      }
+    }
+  }
+
+  // Load ticker DB, strategies, and user screeners
+  loadTickerDB();
+  loadStrategies();
+  loadUserScreeners();   // Vizardis "My Screeners" — JWT-scoped to this user
+
+  // Show app
+  document.getElementById('app').style.display = 'flex';
+  document.getElementById('scanBtn').disabled = false;
+
+  // Check data readiness (non-blocking — adds badges + banner)
+  initDataReadiness();
+}
+
+// ─── DATA READINESS CHECK ────────────────────────────────────────────────────
+// Checks ta_cache coverage for today's trading date. Adds a coverage pill
+// (✓ or XX%) to preset buttons that need Polygon Phase-2 indicators, and shows
+// a banner if ta-batch is still running or coverage is low.
+async function initDataReadiness() {
+  try {
+    const { data: bsArr } = await _sb
+      .from('batch_state')
+      .select('trading_date,status,price_bars_done')
+      .order('trading_date', { ascending: false })
+      .limit(1);
+    const bs = bsArr?.[0];
+    if (!bs) return;
+
+    const dt = bs.trading_date;
+    const isComplete = bs.status === 'complete';
+
+    // Fetch total row count + per-indicator coverage in parallel (HEAD only, no data)
+    const indKeys = ['rsi', 'macd_h', 'sma50', 'sma200', 'ema9', 'ema20', 'ema50'];
+    const [totalRes, ...indRes] = await Promise.all([
+      _sb.from('ta_cache').select('*', { count: 'exact', head: true }).eq('trading_date', dt),
+      ...indKeys.map(k =>
+        _sb.from('ta_cache').select('*', { count: 'exact', head: true }).eq('trading_date', dt).not(k, 'is', null)
+      )
+    ]);
+    const total = totalRes.count || 0;
+    const coverage = {};
+    indKeys.forEach((k, i) => { coverage[k] = total > 0 ? (indRes[i].count || 0) / total : 0; });
+
+    // Add coverage pills to preset buttons
+    const THRESH = 0.88; // 88% = data is usable; below = warn
+    document.querySelectorAll('.preset-btn[data-needs]').forEach(btn => {
+      // Remove any existing pill
+      btn.querySelectorAll('.preset-pill').forEach(p => p.remove());
+      const needs = btn.dataset.needs.split(',');
+      const minCov = Math.min(...needs.map(n => coverage[n] ?? 1));
+      const pill = document.createElement('span');
+      pill.className = 'preset-pill ' + (minCov >= THRESH ? 'ok' : 'warn');
+      pill.textContent = minCov >= THRESH ? '✓' : Math.round(minCov * 100) + '%';
+      if (minCov < THRESH) btn.title = `Data ${Math.round(minCov * 100)}% ready — ta-batch still loading`;
+      btn.appendChild(pill);
+    });
+
+    // ── Banner logic ────────────────────────────────────────────────────────
+    // Show "still running" only when data is GENUINELY incomplete, not just
+    // when batch_state.status is stale. We trust actual coverage (worstCov)
+    // over the bookkeeping flag because forced re-runs (manual resets, mid-day
+    // reprocessing) leave status='running' even when data is fully populated.
+    //
+    // Banner cases:
+    //   1. status=running AND coverage < 88%  → "fetching price bars" (red flag)
+    //   2. status=complete AND coverage < 88% → "partial — structural gaps"
+    //   3. status=running AND coverage ≥ 88%  → no banner (status flag stale)
+    //   4. status=complete AND coverage ≥ 88% → no banner (healthy)
+    const banner = document.getElementById('data-banner');
+    if (!banner) return;
+
+    const worstCov = total > 0 ? Math.min(...Object.values(coverage)) : 0;
+    const dataIsGood = total > 0 && worstCov >= THRESH;
+
+    if (!isComplete && !dataIsGood) {
+      const phase = bs.price_bars_done ? 'loading Phase 2 indicators' : 'fetching price bars';
+      banner.className = 'data-banner running';
+      banner.style.display = 'flex';
+      banner.innerHTML = `<span>⟳</span><span>Data batch still running (${phase}) — strategies may return partial results</span>`;
+    } else if (isComplete && worstCov < THRESH) {
+      banner.className = 'data-banner partial';
+      banner.style.display = 'flex';
+      banner.innerHTML = `<span>⚠</span><span>${total.toLocaleString()} stocks loaded &nbsp;·&nbsp; some indicators ${Math.round(worstCov * 100)}% complete (structural gaps for new/small tickers)</span>`;
+    } else {
+      banner.style.display = 'none';
+    }
+  } catch(_) { /* silent — never break screener over a readiness check */ }
+}
+
+function signOut() {
+  _sb.auth.signOut().catch(() => {});
+  window.location.replace('/');
+}
+
+function openTicker(sym) {
+  window.location.href = '/83935753a5417982371618d9871e90e0?ticker=' + encodeURIComponent(sym);
+}
+
+function toggleStratSection() {
+  const list  = document.getElementById('strat-list');
+  const arrow = document.getElementById('strat-sec-arrow');
+  const isOpen = list.style.display !== 'none';
+  list.style.display  = isOpen ? 'none' : 'block';
+  arrow.classList.toggle('open', !isOpen);
+}
+
+async function loadStrategies() {
+  const listEl = document.getElementById('strat-list');
+  try {
+    const { groups } = await _screenerHelper.getStrategies();
+    // VizSignal ★ first (StockVizor proprietary B→S swing signal — flagship feature),
+    // then standard groups. Any extra groups returned by the backend appear at the end.
+    const GROUP_ORDER = ['VizSignal ★', 'Momentum', 'Mean Reversion', 'Trend Following', 'Volatility'];
+    const orderedGroups = [
+      ...GROUP_ORDER,
+      ...Object.keys(groups).filter(g => !GROUP_ORDER.includes(g))
+    ];
+    let html = '';
+    for (const grp of orderedGroups) {
+      const items = groups[grp];
+      if (!items || !items.length) continue;
+      const btns = items.map(({ id, name }) => {
+        const tip = STRATEGY_TOOLTIPS[id] || '';
+        const tipAttr = tip ? ` title="${tip.replace(/"/g, '&quot;')}"` : '';
+        return `<button class="strat-btn" data-strat="${id}"${tipAttr}>${name}</button>`;
+      }).join('');
+      html += `
+        <div class="strat-grp">
+          <button class="strat-grp-hdr">
+            <span>${grp}</span>
+            <span class="strat-arrow-icon">▶</span>
+          </button>
+          <div class="strat-grp-items">${btns}</div>
+        </div>`;
+    }
+    listEl.innerHTML = html ||
+      '<div style="font-size:11px;color:#374151;padding:4px 16px">No strategies</div>';
+
+    // ── Group accordion toggles ────────────────────────────────────
+    listEl.querySelectorAll('.strat-grp-hdr').forEach(hdr => {
+      hdr.addEventListener('click', () => {
+        const items = hdr.nextElementSibling;
+        const arrow = hdr.querySelector('.strat-arrow-icon');
+        const isOpen = items.style.display === 'block';
+        // Collapse all groups first
+        listEl.querySelectorAll('.strat-grp-items').forEach(el => el.style.display = 'none');
+        listEl.querySelectorAll('.strat-grp-hdr').forEach(h => {
+          h.classList.remove('open');
+          h.querySelector('.strat-arrow-icon').classList.remove('open');
+        });
+        // Expand clicked group (if it was closed)
+        if (!isOpen) {
+          items.style.display = 'block';
+          hdr.classList.add('open');
+          arrow.classList.add('open');
+        }
+      });
+    });
+
+    // ── Strategy button → select & auto-run ───────────────────────
+    listEl.querySelectorAll('.strat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        listEl.querySelectorAll('.strat-btn').forEach(b => b.classList.remove('active', 'sig-disabled'));
+        btn.classList.add('active');
+        state.activeStrategy = btn.dataset.strat;
+        // Deactivate any preset
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active', 'sig-disabled'));
+        state.activePreset = null;
+        // Auto-run
+        runScan();
+      });
+    });
+  } catch (e) {
+    listEl.innerHTML =
+      '<div style="font-size:11px;color:#374151;padding:4px 16px">Unavailable</div>';
+  }
+}
+
+async function loadTickerDB() {
+  try {
+    const { data } = await _sb.from('app_config').select('value').eq('key','company_info').single();
+    if (data?.value) {
+      const val = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+      const db = Object.entries(val).map(([t,n]) => ({ t, n: Array.isArray(n) ? n[0] : (typeof n === 'string' ? n : (n.name||t)) }));
+      SVHeader.setTickerDB(db);
+    }
+  } catch(_) {}
+}
+// Pre-load immediately at page start — app_config is public, no auth required.
+loadTickerDB();
+
+// ─── FILTER CONTROLS ─────────────────────────────────────────────────────────
+document.querySelectorAll('.type-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    state.activeType = btn.dataset.type;
+  });
+});
+
+document.querySelectorAll('.tf-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    state.activeTf = btn.dataset.tf;
+  });
+});
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const isActive = btn.classList.contains('active');
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active', 'sig-disabled'));
+    if (!isActive) {
+      btn.classList.add('active');
+      state.activePreset = btn.dataset.preset;
+      applyPresetFilters(state.activePreset);
+      // Deactivate any strategy
+      document.querySelectorAll('.strat-btn').forEach(b => b.classList.remove('active', 'sig-disabled'));
+      state.activeStrategy = null;
+      document.getElementById('filter-summary').textContent = 'Select filters and run scan';
+    } else {
+      state.activePreset = null;
+    }
+  });
+});
+
+document.getElementById('clearBtn').addEventListener('click', clearFilters);
+
+// ─── COLUMN SORT CLICK HANDLERS ──────────────────────────────────────────────
+document.querySelectorAll('#results-tbl th[data-col]').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (state.sort.col === col) {
+      state.sort.dir = state.sort.dir === 'desc' ? 'asc' : 'desc';
+    } else {
+      state.sort.col = col;
+      state.sort.dir = 'desc';
+    }
+    renderTable(state.results);
+  });
+});
+
+function applyPresetFilters(preset) {
+  clearFilters(false);
+  const presets = {
+    golden_cross: { minPrice: 10, bias: 'Bullish' },
+    death_cross:  { maxPrice: 999999, bias: 'Bearish' },
+    rsi_oversold: { rsiMax: 35, bias: 'Bullish', minPrice: 5 },
+    ttm_squeeze:  { bias: 'Bullish' },
+    ep_gap:       { minVol: 1000000 },
+    '52w_high':   { minPrice: 10 },
+    macd_bull:    { bias: 'Bullish' },
+    vol_surge:    { minVol: 500000 },
+  };
+  const p = presets[preset] || {};
+  if (p.minPrice) document.getElementById('f-min-price').value = p.minPrice;
+  if (p.maxPrice && p.maxPrice < 999999) document.getElementById('f-max-price').value = p.maxPrice;
+  if (p.rsiMin) document.getElementById('f-rsi-min').value = p.rsiMin;
+  if (p.rsiMax) document.getElementById('f-rsi-max').value = p.rsiMax;
+  if (p.bias) document.getElementById('f-bias').value = p.bias;
+  if (p.minVol) document.getElementById('f-min-vol').value = p.minVol;
+}
+
+function clearFilters(resetPresets = true) {
+  ['f-min-price','f-max-price','f-rsi-min','f-rsi-max','f-min-vol'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  ['f-bias','f-sector','f-mktcap'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  if (resetPresets) {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    state.activePreset = null;
+    // Also clear strategy
+    document.querySelectorAll('.strat-btn').forEach(b => b.classList.remove('active'));
+    state.activeStrategy = null;
+    document.getElementById('filter-summary').textContent = 'Select filters and run scan';
+  }
+}
+
+// ─── SCAN ─────────────────────────────────────────────────────────────────────
+document.getElementById('scanBtn').addEventListener('click', runScan);
+
+async function runScan() {
+  if (state.scanning) return;
+  state.scanning = true;
+
+  setStatus('spin', 'Querying screener…');
+  setProg(20);
+
+  try {
+    let data;
+    let stratIdToRun = null;
+    let displayName  = null;
+
+    // Resolve which strategy to run:
+    //   1. Explicit strategy from accordion → use it
+    //   2. Preset selected → map via PRESET_TO_STRATEGY
+    //   3. Neither → bail out with prompt
+    if (state.activeStrategy) {
+      stratIdToRun = state.activeStrategy;
+      displayName  = state.activeStrategy;
+    } else if (state.activePreset) {
+      stratIdToRun = PRESET_TO_STRATEGY[state.activePreset];
+      if (!stratIdToRun) {
+        setStatus('', `Preset "${state.activePreset}" is not yet supported by the backend`);
+        setProg(0);
+        state.scanning = false;
+        return;
+      }
+      displayName = state.activePreset;
+    } else {
+      setStatus('', 'Select a strategy or preset from the sidebar to run the screener');
+      setProg(0);
+      state.scanning = false;
+      return;
+    }
+
+    setStatus('spin', `Running: ${displayName}…`);
+    setProg(40);
+    data = await _screenerHelper.run(stratIdToRun, state.activeType);
+    setProg(70);
+
+    // Apply user-defined filters client-side (price, RSI, volume ratio, bias, sector)
+    const rawResults = data.results || [];
+    const filtered   = applyClientFilters(rawResults);
+    const filterCount = rawResults.length - filtered.length;
+
+    state.results = filtered;
+    state.sort = { col: null, dir: 'desc' };  // reset sort on new scan
+    renderTable(state.results);
+
+    const asOf = data.as_of ? ` · as of ${data.as_of}` : '';
+    const filterNote = filterCount > 0 ? ` · ${filterCount} excluded by filters` : '';
+    document.getElementById('filter-summary').textContent =
+      `${data.strategy} · ${filtered.length} matches${filterNote}${asOf}`;
+
+    if (data.disable) {
+      // Signal not computed yet — grey out the active button
+      document.querySelectorAll('.strat-btn.active, .preset-btn.active')
+        .forEach(b => b.classList.add('sig-disabled'));
+      setStatus('', data.message || 'No signals computed yet — check back after market hours');
+    } else {
+      document.querySelectorAll('.sig-disabled').forEach(b => b.classList.remove('sig-disabled'));
+      setStatus('live', `Found ${filtered.length} results${filterCount > 0 ? ` (${filterCount} filtered out)` : ''}`);
+    }
+    setProg(100);
+    setTimeout(() => setProg(0), 800);
+  } catch(err) {
+    setStatus('', err.message || 'Screener error');
+    setProg(0);
+    showToast(err.message || 'Screener error', 'err');
+  } finally {
+    state.scanning = false;
+  }
+}
+
+function buildParams() {
+  const p = {
+    type:    state.activeType,
+    tf:      state.activeTf,
+  };
+  const minPx  = parseFloat(document.getElementById('f-min-price').value);
+  const maxPx  = parseFloat(document.getElementById('f-max-price').value);
+  const rsiMin = parseFloat(document.getElementById('f-rsi-min').value);
+  const rsiMax = parseFloat(document.getElementById('f-rsi-max').value);
+  const minVol = parseFloat(document.getElementById('f-min-vol').value);
+  const bias   = document.getElementById('f-bias').value;
+  const sector = document.getElementById('f-sector').value;
+  const mktcap = document.getElementById('f-mktcap').value;
+  if (!isNaN(minPx))  p.min_price  = minPx;
+  if (!isNaN(maxPx))  p.max_price  = maxPx;
+  if (!isNaN(rsiMin)) p.rsi_min    = rsiMin;
+  if (!isNaN(rsiMax)) p.rsi_max    = rsiMax;
+  if (!isNaN(minVol)) p.min_vol    = minVol;
+  if (bias)           p.bias       = bias;
+  if (sector)         p.sector     = sector;
+  if (mktcap)         p.mktcap     = mktcap;
+  if (state.activePreset) p.preset = state.activePreset;
+  return p;
+}
+
+// ─── SORT ─────────────────────────────────────────────────────────────────────
+function sortRows(rows, col, dir) {
+  if (!col || !rows.length) return rows;
+  const mul = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    let av = a[col], bv = b[col];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;   // nulls last
+    if (bv == null) return -1;
+    if (typeof av === 'string') return mul * av.localeCompare(bv);
+    return mul * (av - bv);
+  });
+}
+
+function updateSortHeaders() {
+  document.querySelectorAll('#results-tbl th[data-col]').forEach(th => {
+    const col      = th.dataset.col;
+    const label    = th.dataset.label || col;
+    const isActive = state.sort.col === col;
+    th.classList.toggle('sorted', isActive);
+    th.textContent = label + (isActive ? (state.sort.dir === 'asc' ? ' ▲' : ' ▼') : '');
+  });
+}
+
+// ─── TABLE RENDER ─────────────────────────────────────────────────────────────
+function renderTable(rows) {
+  updateSortHeaders();
+  const tbody = document.getElementById('results-body');
+  if (!rows || !rows.length) {
+    tbody.innerHTML = '<tr><td colspan="10"><div class="empty-state">' +
+      '<span class="empty-icon">search_off</span>' +
+      '<div class="empty-title">No results</div>' +
+      '<div class="empty-sub">Try adjusting your filters.</div>' +
+      '</div></td></tr>';
+    updateSummary(0, 0, 0);
+    return;
+  }
+
+  const sorted = sortRows(rows, state.sort.col, state.sort.dir);
+  let bullCount = 0, bearCount = 0;
+  tbody.innerHTML = sorted.map(r => {
+    const sig    = r.signal_bias || r.bias || '—';
+    if (sig === 'Bullish') bullCount++;
+    if (sig === 'Bearish') bearCount++;
+    const chgCls = (r.change_pct || 0) >= 0 ? 'up' : 'dn';
+    const chgSign = (r.change_pct || 0) >= 0 ? '+' : '';
+    // buildSigBadge is defined in the signal hover panel script block
+    const sigBadge = typeof buildSigBadge === 'function' ? buildSigBadge(r) : `<span class="sig-neut">${sig}</span>`;
+    return `<tr>
+      <td><span class="t-sym" onclick="openTicker('${r.ticker}')">${r.ticker}</span><span class="t-name">${r.name||''}</span></td>
+      <td>${r.price != null ? '$'+Number(r.price).toFixed(2) : '—'}</td>
+      <td class="${chgCls}">${r.change_pct != null ? chgSign+Number(r.change_pct).toFixed(2)+'%' : '—'}</td>
+      <td>${sigBadge}</td>
+      <td class="${(r.rsi||50)>70?'dn':(r.rsi||50)<30?'up':'ne'}">${r.rsi != null ? Number(r.rsi).toFixed(1) : '—'}</td>
+      <td class="${r.pct_sma20 != null ? (r.pct_sma20 >= 12 ? 'dn' : r.pct_sma20 <= -7 ? 'up' : 'ne') : ''}">${r.pct_sma20 != null ? (r.pct_sma20 >= 0 ? '+' : '') + Number(r.pct_sma20).toFixed(1) + '%' : '—'}</td>
+      <td>${r.sma200 != null ? '$'+Number(r.sma200).toFixed(2) : '—'}</td>
+      <td class="${(r.vol_ratio||1)>2?'up':'ne'}">${r.vol_ratio != null ? Number(r.vol_ratio).toFixed(1)+'×' : '—'}</td>
+      <td class="${(r.macd_h||0)>0?'up':'dn'}">${r.macd_h != null ? Number(r.macd_h).toFixed(3) : '—'}</td>
+      <td class="${(r.adx14||0)>25?'up':'ne'}">${r.adx14 != null ? Number(r.adx14).toFixed(1) : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  updateSummary(rows.length, bullCount, bearCount);
+}
+
+function updateSummary(total, bull, bear) {
+  document.getElementById('s-uni').textContent  = '—';
+  document.getElementById('s-show').textContent = total || '—';
+  document.getElementById('s-bull').textContent = bull  || '—';
+  document.getElementById('s-bear').textContent = bear  || '—';
+
+  const totEl  = document.getElementById('c-tot');
+  const bullEl = document.getElementById('c-bull');
+  const bearEl = document.getElementById('c-bear');
+  if (total) {
+    totEl.textContent = total + ' results'; totEl.style.display = 'inline';
+    bullEl.textContent = bull + ' bull';   bullEl.style.display = bull ? 'inline' : 'none';
+    bearEl.textContent = bear + ' bear';   bearEl.style.display = bear ? 'inline' : 'none';
+  } else {
+    [totEl, bullEl, bearEl].forEach(e => e.style.display = 'none');
+  }
+}
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function setStatus(state, msg) {
+  const dot = document.getElementById('s-dot');
+  const txt = document.getElementById('s-txt');
+  if (dot) dot.className = 's-dot' + (state ? ' '+state : '');
+  if (txt) txt.textContent = msg;
+}
+
+function setProg(pct) {
+  const f = document.getElementById('prog-fill');
+  if (f) f.style.width = pct + '%';
+}
+
+function showToast(msg, type='ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = type;
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
+
+// ─── VIZSIGNAL HELP TOGGLE ────────────────────────────────────────────────────
+(function () {
+  const btn = document.getElementById('vizsignal-help-toggle');
+  const pnl = document.getElementById('vizsignal-help');
+  if (!btn || !pnl) return;
+  btn.addEventListener('click', () => {
+    const isOpen = pnl.style.display === 'block';
+    pnl.style.display = isOpen ? 'none' : 'block';
+    btn.style.color = isOpen ? '#94A3B8' : '#A78BFA';
+    btn.style.borderColor = isOpen ? '#2D3F5F' : '#A78BFA';
+  });
+})();
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SAVED SCANS — per-user named filter / preset / strategy combos.
+// Persisted in public.user_saved_scans (RLS-isolated by auth.uid()).
+// ═════════════════════════════════════════════════════════════════════════════
+const SavedScans = {
+  rows: [],   // local cache of {id, name, asset_type, strategy_id, preset_id, filters, ...}
+
+  // Load all of this user's saved scans
+  async load() {
+    try {
+      const { data, error } = await _sb
+        .from('user_saved_scans')
+        .select('id,name,asset_type,strategy_id,preset_id,filters,description,updated_at')
+        .order('updated_at', { ascending: false });
+      if (error) throw error;
+      this.rows = data || [];
+      this.render();
+    } catch (e) {
+      console.warn('[SavedScans] load failed:', e.message);
+      this.rows = [];
+      this.render();
+    }
+  },
+
+  // Render the list under "Saved Scans" header
+  render() {
+    const listEl = document.getElementById('saved-scans-list');
+    if (!listEl) return;
+    if (!this.rows.length) {
+      listEl.innerHTML = '<div style="font-size:10px;color:#475569;padding:4px 0;font-style:italic;">No saved scans yet. Configure filters and click + Save.</div>';
+      return;
+    }
+    listEl.innerHTML = this.rows.map(r => {
+      const subtitle = r.strategy_id || r.preset_id || 'custom filters';
+      return `
+        <div class="saved-scan-row" data-id="${r.id}"
+             style="display:flex;align-items:center;gap:6px;padding:5px 7px;background:#0B1220;border:1px solid #1E2A42;border-radius:5px;cursor:pointer;font-size:11px;color:#E5E7EB;transition:border-color .15s;"
+             onmouseover="this.style.borderColor='#14B8A6'"
+             onmouseout="this.style.borderColor='#1E2A42'">
+          <div style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" class="saved-scan-load" title="${(r.description || '').replace(/"/g,'&quot;')}">
+            <div style="font-weight:600;">${escapeHTML(r.name)}</div>
+            <div style="font-size:9px;color:#64748B;margin-top:1px;">${escapeHTML(subtitle)}</div>
+          </div>
+          <button class="saved-scan-del" data-id="${r.id}" title="Delete this scan"
+                  style="background:transparent;border:none;color:#475569;cursor:pointer;font-size:13px;padding:2px 5px;line-height:1;">✕</button>
+        </div>
+      `;
+    }).join('');
+
+    // Wire load + delete handlers
+    listEl.querySelectorAll('.saved-scan-row').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.classList.contains('saved-scan-del')) return; // delete handled separately
+        const id = el.dataset.id;
+        SavedScans.apply(id);
+      });
+    });
+    listEl.querySelectorAll('.saved-scan-del').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.id;
+        const row = SavedScans.rows.find(r => r.id === id);
+        if (!row) return;
+        if (!confirm(`Delete saved scan "${row.name}"?`)) return;
+        await SavedScans.del(id);
+      });
+    });
+  },
+
+  // Capture current screener state into a serializable object
+  capture() {
+    return {
+      asset_type:  state.activeType || 'stocks',
+      strategy_id: state.activeStrategy || null,
+      preset_id:   state.activePreset || null,
+      filters: {
+        min_price: document.getElementById('f-min-price').value || null,
+        max_price: document.getElementById('f-max-price').value || null,
+        rsi_min:   document.getElementById('f-rsi-min').value   || null,
+        rsi_max:   document.getElementById('f-rsi-max').value   || null,
+        min_vol:   document.getElementById('f-min-vol').value   || null,
+        bias:      document.getElementById('f-bias').value      || null,
+        sector:    document.getElementById('f-sector').value    || null,
+        mktcap:    document.getElementById('f-mktcap').value    || null,
+      }
+    };
+  },
+
+  // Save current state under a name (prompts for name)
+  async save() {
+    const defaultName = state.activeStrategy || state.activePreset || 'My Scan';
+    const name = prompt('Name this scan:', defaultName);
+    if (!name || !name.trim()) return;
+    const trimmed = name.trim().slice(0, 80);
+
+    const cap = this.capture();
+    const desc = prompt('Description (optional):', '') || null;
+
+    try {
+      const { data: { user } } = await _sb.auth.getUser();
+      if (!user) { showToast('Sign in to save scans', 'err'); return; }
+
+      const { error } = await _sb
+        .from('user_saved_scans')
+        .upsert({
+          user_id:     user.id,
+          name:        trimmed,
+          asset_type:  cap.asset_type,
+          strategy_id: cap.strategy_id,
+          preset_id:   cap.preset_id,
+          filters:     cap.filters,
+          description: desc,
+        }, { onConflict: 'user_id,name' });
+      if (error) throw error;
+      showToast(`Saved "${trimmed}"`, 'ok');
+      await this.load();
+    } catch (e) {
+      console.error('[SavedScans] save failed:', e);
+      showToast('Save failed: ' + (e.message || 'unknown error'), 'err');
+    }
+  },
+
+  // Apply a saved scan by id — restores filters + selects strategy/preset
+  apply(id) {
+    const row = this.rows.find(r => r.id === id);
+    if (!row) return;
+
+    // 1. Asset type
+    if (row.asset_type) {
+      document.querySelectorAll('.type-btn').forEach(b => {
+        b.classList.toggle('on', b.dataset.type === row.asset_type);
+      });
+      state.activeType = row.asset_type;
+    }
+
+    // 2. Reset strategy/preset/filters first
+    document.querySelectorAll('.strat-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    state.activeStrategy = null;
+    state.activePreset = null;
+
+    // 3. Restore filters
+    const f = row.filters || {};
+    const setFld = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val == null ? '' : val;
+    };
+    setFld('f-min-price', f.min_price);
+    setFld('f-max-price', f.max_price);
+    setFld('f-rsi-min',   f.rsi_min);
+    setFld('f-rsi-max',   f.rsi_max);
+    setFld('f-min-vol',   f.min_vol);
+    setFld('f-bias',      f.bias);
+    setFld('f-sector',    f.sector);
+    setFld('f-mktcap',    f.mktcap);
+
+    // 4. Restore strategy or preset selection
+    if (row.strategy_id) {
+      const btn = document.querySelector(`.strat-btn[data-strat="${row.strategy_id}"]`);
+      if (btn) {
+        btn.classList.add('active');
+        state.activeStrategy = row.strategy_id;
+      }
+    } else if (row.preset_id) {
+      const btn = document.querySelector(`.preset-btn[data-preset="${row.preset_id}"]`);
+      if (btn) {
+        btn.classList.add('active');
+        state.activePreset = row.preset_id;
+      }
+    }
+
+    showToast(`Loaded "${row.name}" — click Run Screener`, 'ok');
+  },
+
+  // Delete by id
+  async del(id) {
+    try {
+      const { error } = await _sb.from('user_saved_scans').delete().eq('id', id);
+      if (error) throw error;
+      showToast('Scan deleted', 'ok');
+      await this.load();
+    } catch (e) {
+      console.error('[SavedScans] delete failed:', e);
+      showToast('Delete failed: ' + (e.message || 'unknown error'), 'err');
+    }
+  },
+};
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+// Wire the Save button + initial load (after authInit completes)
+(function () {
+  const btn = document.getElementById('save-scan-btn');
+  if (btn) btn.addEventListener('click', () => SavedScans.save());
+})();
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+SVFooter.mount();
+authInit().then(() => {
+  // Load saved scans once the user session is established
+  SavedScans.load();
+}).catch(() => {});
+</script>
+
+<!-- ── Signal Hover Panel ─────────────────────────────────────────────────── -->
+<div id="sig-panel"></div>
+
+<script>
+// ─── SIGNAL HOVER PANEL ───────────────────────────────────────────────────────
+// Shows plain-English explanation when user hovers over B / B+ / S / S+ badge.
+
+const REGIME_LABEL = {
+  'OB+ Bull':    'Strongly overbought — extended rally',
+  'OB Bull':     'Overbought — rally stretched above average',
+  'Normal Bull': 'Uptrend intact — price above key averages',
+  'Neutral':     'At a tipping point — no clear direction yet',
+  'Normal Bear': 'Below key support levels — downtrend active',
+  'OB Bear':     'Oversold — sharp decline underway',
+  'OB+ Bear':    'Deeply oversold — extreme decline',
+};
+
+/**
+ * Determine the signal label and panel data from a screener row.
+ * Priority: Smart Candle state (buy side) → Short signal (sell side) → generic bias.
+ */
+function buildSigData(r) {
+  const sc    = r.sc_state    || null;
+  const bias  = r.signal_bias || r.bias || null;
+  const regime      = r.regime       || null;
+  const bearDivAge  = r.bear_div_age || 0;
+  const bullDivAge  = r.bull_div_age || 0;
+  const macdDepth   = r.macd_depth18 != null ? Number(r.macd_depth18) : null;
+  const macdCrest   = r.macd_crest18 != null ? Number(r.macd_crest18) : null;
+  const barsB       = r.sc_bars_since_b != null ? Number(r.sc_bars_since_b) : null;
+
+  // ── STRONG BUY (B+) — Smart Candle FRESH ──────────────────────────────────
+  if (sc === 'FRESH') {
+    const reasons = [];
+    reasons.push({ icon: '✓', text: `Smart Candle BUY fired ${barsB != null ? barsB + ' bar(s) ago' : 'recently'} — early recovery window` });
+    if (regime) reasons.push({ icon: '✓', text: `Regime: ${REGIME_LABEL[regime] || regime}` });
+    if (bullDivAge > 0) reasons.push({ icon: '✓', text: `RSI quietly building strength while price was falling (bull divergence, ${bullDivAge} bar${bullDivAge>1?'s':''} active)` });
+    if (macdDepth != null && macdDepth < 0) reasons.push({ icon: '✓', text: 'MACD recovering — momentum turning up from trough' });
+    return {
+      label: 'Strong Buy', cls: 'sig-bull2',
+      headline: '🟢🟢 Strong Buy',
+      summary: 'RSI hit oversold and buyers stepped in. The stock is in its best early-recovery window.',
+      reasons,
+    };
+  }
+
+  // ── BUY (B) — Smart Candle ACTIVE ─────────────────────────────────────────
+  if (sc === 'ACTIVE') {
+    const reasons = [];
+    reasons.push({ icon: '✓', text: `Smart Candle BUY active — recovery in progress (${barsB != null ? barsB + ' bars in' : 'mid-window'})` });
+    if (regime) reasons.push({ icon: '✓', text: `Regime: ${REGIME_LABEL[regime] || regime}` });
+    if (bullDivAge > 0) reasons.push({ icon: '✓', text: `Hidden strength detected — RSI divergence active ${bullDivAge} bar${bullDivAge>1?'s':''}` });
+    return {
+      label: 'Buy', cls: 'sig-bull',
+      headline: '🟢 Buy',
+      summary: 'Buyers are still in control. Recovery is in progress — signal window still open.',
+      reasons,
+    };
+  }
+
+  // ── STRONG SELL (S+) — Bearish + Neutral regime + bear divergence ──────────
+  const isNeutralOrBear = regime === 'Neutral' || (regime && regime.includes('Bear'));
+  if (bias === 'Bearish' && bearDivAge > 0 && isNeutralOrBear) {
+    const reasons = [];
+    reasons.push({ icon: '✗', text: 'Bearish momentum confirmed — more signals pointing down than up' });
+    if (regime === 'Neutral') reasons.push({ icon: '✗', text: 'Stock at a tipping point — neutral zone before next directional move' });
+    else if (regime) reasons.push({ icon: '✗', text: `Regime: ${REGIME_LABEL[regime] || regime}` });
+    reasons.push({ icon: '✗', text: `RSI showing hidden weakness — lower highs while price held (${bearDivAge} bar${bearDivAge>1?'s':''} active)` });
+    if (macdDepth != null && macdCrest != null && macdCrest > 0 && macdDepth > 0) {
+      const depthPct = Math.round(macdDepth / Math.abs(macdCrest) * 100);
+      reasons.push({ icon: '✗', text: `MACD energy ${depthPct}% drained from recent peak — momentum fading` });
+    }
+    return {
+      label: 'Strong Sell', cls: 'sig-bear2',
+      headline: '🔴🔴 Strong Sell',
+      summary: 'Multiple warning signs aligned. Price is holding but the strength behind it has been quietly draining.',
+      reasons,
+    };
+  }
+
+  // ── SELL (S) — Bearish bias with some confirmation ─────────────────────────
+  if (bias === 'Bearish') {
+    const reasons = [];
+    reasons.push({ icon: '✗', text: 'More bearish signals than bullish across momentum indicators' });
+    if (regime) reasons.push({ icon: '✗', text: `Regime: ${REGIME_LABEL[regime] || regime}` });
+    if (bearDivAge > 0) reasons.push({ icon: '✗', text: `RSI quietly weakening under the surface (${bearDivAge} bar${bearDivAge>1?'s':''})` });
+    if (macdDepth != null && macdDepth > 0) reasons.push({ icon: '✗', text: 'MACD momentum fading from recent peak' });
+    return {
+      label: 'Sell', cls: 'sig-bear',
+      headline: '🔴 Sell',
+      summary: 'Bearish momentum building. Worth watching closely — not all warning signs are aligned yet.',
+      reasons,
+    };
+  }
+
+  // ── NEUTRAL / BULLISH fallback ─────────────────────────────────────────────
+  if (bias === 'Bullish') {
+    const reasons = [];
+    if (regime) reasons.push({ icon: '✓', text: `Regime: ${REGIME_LABEL[regime] || regime}` });
+    if (bullDivAge > 0) reasons.push({ icon: '✓', text: `Hidden strength: RSI divergence active ${bullDivAge} bar${bullDivAge>1?'s':''}` });
+    return {
+      label: 'Buy', cls: 'sig-bull',
+      headline: '🟢 Buy',
+      summary: 'More bullish signals than bearish across momentum indicators.',
+      reasons,
+    };
+  }
+
+  return {
+    label: bias || '—', cls: 'sig-neut',
+    headline: '— Neutral',
+    summary: 'No clear directional signal. Indicators are mixed or unavailable.',
+    reasons: regime ? [{ icon: '·', text: `Regime: ${REGIME_LABEL[regime] || regime}` }] : [],
+  };
+}
+
+/** Build the badge HTML string for renderTable. Encodes panel data as data-* attr. */
+function buildSigBadge(r) {
+  const d = buildSigData(r);
+  const payload = JSON.stringify({
+    headline: d.headline,
+    summary:  d.summary,
+    reasons:  d.reasons,
+  }).replace(/'/g, '&#39;');
+  return `<span class="${d.cls}" data-sig='${payload}' onmouseenter="showSigPanel(event,this)" onmouseleave="hideSigPanel()">${d.label}</span>`;
+}
+
+// ── Panel show / hide ─────────────────────────────────────────────────────────
+const _panel = document.getElementById('sig-panel');
+let _hideTimer = null;
+
+function showSigPanel(event, el) {
+  clearTimeout(_hideTimer);
+  try {
+    const d = JSON.parse(el.getAttribute('data-sig').replace(/&#39;/g, "'"));
+    const rows = d.reasons.length
+      ? d.reasons.map(r => `<div class="sp-row"><span class="sp-icon" style="color:${r.icon==='✓'?'#14B8A6':'#F43F5E'}">${r.icon}</span><span>${r.text}</span></div>`).join('')
+      : '<div class="sp-none">No additional detail available yet.</div>';
+    _panel.innerHTML = `
+      <div class="sp-headline">${d.headline}</div>
+      <div class="sp-summary">${d.summary}</div>
+      <div class="sp-why">Why this signal</div>
+      ${rows}`;
+    // Position panel: prefer right of cursor, flip left if near right edge
+    const vw   = window.innerWidth;
+    const ph   = 280; // approx panel width
+    let left   = event.clientX + 14;
+    let top    = event.clientY - 10;
+    if (left + ph > vw - 12) left = event.clientX - ph - 14;
+    if (top + 200 > window.innerHeight) top = window.innerHeight - 210;
+    _panel.style.left = left + 'px';
+    _panel.style.top  = top  + 'px';
+    _panel.classList.add('visible');
+  } catch(e) { /* skip if data missing */ }
+}
+
+function hideSigPanel() {
+  _hideTimer = setTimeout(() => _panel.classList.remove('visible'), 120);
+}
+</script>
+
+<script>
+/* ── Vizardis Screener Bridge (VZD-S) ─────────────────────────────────────── *
+ *  Reads __vzd_screener from localStorage, queries Vizardis heuristics live,  *
+ *  and injects matching tickers + their TA data into the screener results.    *
+ * ─────────────────────────────────────────────────────────────────────────── */
+(function () {
+
+const VZDS = { config: null };
+
+/* ── Banner ────────────────────────────────────────────────────────────────── */
+function _vzdsShowBanner(cfg) {
+  if (document.getElementById('vzd-screener-banner')) return;
+  const anchor = document.getElementById('data-banner');
+  if (!anchor) return;
+
+  const b = document.createElement('div');
+  b.id = 'vzd-screener-banner';
+  b.style.cssText = [
+    'display:flex','align-items:center','gap:10px','padding:8px 16px','flex-shrink:0',
+    'background:rgba(129,140,248,.1)','color:#818cf8',
+    'border-bottom:1px solid rgba(129,140,248,.2)','font-size:12px',
+  ].join(';');
+
+  const typeIcon = cfg.strategy_type === 'sell_signal' ? '📉'
+                 : cfg.strategy_type === 'buy_signal'  ? '📈' : '📋';
+  const meta = [
+    cfg.win_rate_pct != null ? Number(cfg.win_rate_pct).toFixed(1) + '% win' : null,
+    cfg.horizon_days ? cfg.horizon_days + 'd horizon' : null,
+    cfg.sample_count ? cfg.sample_count + ' samples' : null,
+  ].filter(Boolean).join(' · ');
+
+  b.innerHTML =
+    `<span style="width:7px;height:7px;border-radius:50%;background:#818cf8;` +
+    `animation:pulse 2s infinite;display:inline-block;flex-shrink:0"></span>` +
+    `<span>${typeIcon} <strong style="color:#e2e8f0">Vizardis:</strong> ` +
+    `${cfg.label || cfg.combo_id}` +
+    `${meta ? `<span style="color:#64748b;margin-left:8px">${meta}</span>` : ''}</span>` +
+    `<span style="flex:1"></span>` +
+    `<button id="vzds-refresh" style="background:rgba(129,140,248,.2);border:1px solid ` +
+    `rgba(129,140,248,.3);color:#818cf8;border-radius:5px;padding:3px 10px;font-size:11px;` +
+    `cursor:pointer">↺ Re-run</button>` +
+    `<button id="vzds-dismiss" style="background:none;border:none;color:#64748b;cursor:pointer;` +
+    `font-size:15px;padding:0 0 0 8px;line-height:1">✕</button>`;
+
+  anchor.insertAdjacentElement('afterend', b);
+
+  b.querySelector('#vzds-dismiss').onclick = () => {
+    b.remove();
+    VZDS.config = null;
+    const txt = document.getElementById('s-txt');
+    if (txt) txt.textContent = 'Vizardis strategy cleared — set filters and click Run Screener';
+  };
+  b.querySelector('#vzds-refresh').onclick = () => _vzdsRun(VZDS.config);
+}
+
+/* ── Main query + render — routed through /api/vizardis/screener ───────────── */
+async function _vzdsRun(cfg) {
+  if (!cfg || !cfg.combo_id) return;
+  VZDS.config = cfg;
+
+  const statusEl = document.getElementById('s-txt');
+  const dotEl    = document.getElementById('s-dot');
+  if (statusEl) statusEl.textContent = `Vizardis: querying ${cfg.label || cfg.combo_id}…`;
+  if (dotEl)    dotEl.className = 's-dot spin';
+
+  try {
+    // Single call through the Worker — heuristics + ta_cache join done server-side.
+    // VzdApi is loaded via /vzd-api.js.
+    const { results, as_of } = await VzdApi.screener(
+      cfg.combo_id,
+      cfg.context_key   || null,
+      cfg.horizon_days  || null,
+      cfg.min_win_rate  != null ? cfg.min_win_rate : 0.55,
+      60,
+    );
+
+    if (!results || !results.length) {
+      state.results = [];
+      renderTable([]);
+      if (statusEl) statusEl.textContent = `Vizardis: no tickers meet strategy criteria`;
+      if (dotEl)    dotEl.className = 's-dot';
+      return;
+    }
+
+    state.results = results;
+    renderTable(results);
+    if (statusEl) statusEl.textContent =
+      `Vizardis: ${results.length} tickers · ${cfg.label || cfg.combo_id}` +
+      (as_of ? ` · ${as_of}` : '');
+    if (dotEl) dotEl.className = 's-dot';
+
+  } catch (e) {
+    console.error('[VZD-S]', e);
+    if (statusEl) statusEl.textContent = `Vizardis error: ${e.message}`;
+    if (dotEl) dotEl.className = 's-dot';
+  }
+}
+
+/* ── Init: read from localStorage and auto-run ─────────────────────────────── */
+function _vzdsInit() {
+  try {
+    const raw = localStorage.getItem('__vzd_screener');
+    if (!raw) return;
+    const cfg = JSON.parse(raw);
+    localStorage.removeItem('__vzd_screener');
+    if (!cfg || !cfg.combo_id) return;
+    VZDS.config = cfg;
+    _vzdsShowBanner(cfg);
+    /* Wait for auth + #app to become visible before running the query */
+    const tryRun = (attempts) => {
+      const app = document.getElementById('app');
+      if (app && getComputedStyle(app).display !== 'none') {
+        _vzdsRun(cfg);
+      } else if (attempts < 40) {
+        setTimeout(() => tryRun(attempts + 1), 250);
+      }
+    };
+    setTimeout(() => tryRun(0), 400);
+  } catch (e) {
+    console.warn('[VZD-S] init error', e);
+  }
+}
+
+if (document.readyState === 'loading')
+  document.addEventListener('DOMContentLoaded', _vzdsInit);
+else
+  _vzdsInit();
+
+window.VZDS = VZDS;
+window.VZDS.run = _vzdsRun;          // expose for User Screeners left-rail
+window.VZDS.showBanner = _vzdsShowBanner;
+
+})();
+</script>
+</body>
+</html>

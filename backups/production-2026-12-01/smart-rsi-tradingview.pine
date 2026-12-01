@@ -1,0 +1,416 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// SMART RSI — StockVizor
+// Version : 1.0
+// Platform: TradingView (Pine Script v5)
+// Type    : Invite-only paid indicator
+//
+// WHAT IT DOES
+//   • Classifies RSI momentum into 7 heat phases:
+//       Weak / Medium / Strong Climb → Crest → Trough → Weak / Medium / Strong Fall
+//   • Enforces a build-up ramp so momentum must earn its intensity bar-by-bar
+//   • Detects price pivots (highs & lows) and matches them to RSI crest/trough zones
+//   • Labels each pivot with a Buy/Sell signal + momentum quality badge:
+//       Strong Buy / Sell  — price & RSI peaked together (best price entry)
+//       Medium Buy / Sell  — RSI still running when price reversed (momentum alive)
+//       Weak   Buy / Sell  — RSI peaked before price (oscillator edge spent)
+//   • Draws dashed divergence lines between RSI zone and price pivot
+//   • OB / OS background shading, reference lines, alert conditions
+//   • Current-state table (top-right corner)
+//
+// HOW TO PUBLISH AS PAID (INVITE-ONLY)
+//   1. Open Pine Editor → paste this script → Save
+//   2. Publish → "Invite-only script" → set visibility
+//   3. Grant access: Profile → My scripts → Manage access → add username
+//   4. Charge via your own payment flow (Stripe, Gumroad, etc.)
+// ═══════════════════════════════════════════════════════════════════════════
+
+//@version=6
+indicator("Smart RSI [StockVizor]",
+          shorttitle    = "SmartRSI",
+          overlay       = false,
+          max_labels_count = 500,
+          max_lines_count  = 400)
+
+// ───────────────────────────────────────────────────────────────────────────
+// INPUT GROUPS
+// ───────────────────────────────────────────────────────────────────────────
+string G_RSI  = "RSI"
+string G_HEAT = "Heat Colors"
+string G_SIG  = "Signal Colors"
+string G_DISP = "Display"
+
+// ─── RSI ───────────────────────────────────────────────────────────────────
+rsiLen    = input.int  (14,  "RSI Length",             minval=2,  maxval=50,  group=G_RSI)
+slopeLen  = input.int  (3,   "Slope Period (bars)",    minval=1,  maxval=10,  group=G_RSI,
+             tooltip="Number of bars used to compute RSI slope. Lower = more responsive.")
+pivotWin  = input.int  (3,   "Pivot Window (bars)",    minval=1,  maxval=10,  group=G_RSI,
+             tooltip="Left/right bars confirmed for a price pivot.")
+matchWin  = input.int  (15,  "Signal Match Window",    minval=5,  maxval=30,  group=G_RSI,
+             tooltip="Max bars between price pivot and RSI zone to form a signal.")
+flatEnter = input.float(0.40, "Slope threshold (enter)", minval=0.05, maxval=2.0, step=0.05, group=G_RSI)
+flatExit  = input.float(0.15, "Slope threshold (exit)",  minval=0.01, maxval=1.0, step=0.05, group=G_RSI,
+             tooltip="Hysteresis band — prevents phase flipping on small retracements.")
+
+// ─── HEAT COLORS ───────────────────────────────────────────────────────────
+weakClimbC = input.color(#FBCFE8, "Weak climb",   group=G_HEAT)
+medClimbC  = input.color(#DC2626, "Medium climb", group=G_HEAT)
+strClimbC  = input.color(#450A0A, "Strong climb", group=G_HEAT)
+crestC     = input.color(#EAB308, "Crest",        group=G_HEAT)
+troughC    = input.color(#F59E0B, "Trough",       group=G_HEAT)
+weakFallC  = input.color(#7DD3FC, "Weak fall",    group=G_HEAT)
+medFallC   = input.color(#2563EB, "Medium fall",  group=G_HEAT)
+strFallC   = input.color(#0F172A, "Strong fall",  group=G_HEAT)
+
+// ─── SIGNAL COLORS ─────────────────────────────────────────────────────────
+strSellC   = input.color(#DC2626, "Strong Sell",  group=G_SIG)
+strBuyC    = input.color(#15803D, "Strong Buy",   group=G_SIG)
+medBuyC    = input.color(#22C55E, "Medium Buy",   group=G_SIG)
+medSellC   = input.color(#F97316, "Medium Sell",  group=G_SIG)
+wkSellC    = input.color(#EAB308, "Weak Sell",    group=G_SIG)
+wkBuyC     = input.color(#84CC16, "Weak Buy",     group=G_SIG)
+
+// ─── DISPLAY ───────────────────────────────────────────────────────────────
+showSignals      = input.bool(true,  "Show Strong Labels (always on)",   group=G_DISP,
+                  tooltip="Strong Buy / Strong Sell labels — highest-confluence signals, always shown.")
+showMedWkLabels  = input.bool(false, "Show Medium & Weak Labels",         group=G_DISP,
+                  tooltip="Medium Buy/Sell and Weak Buy/Sell labels. Off by default to keep the chart clean.")
+showMom          = input.bool(true,  "Show Momentum Badge",               group=G_DISP)
+showDivLine      = input.bool(true,  "Show Divergence Lines",             group=G_DISP)
+showWeakClimbDot = input.bool(false, "Weak Climb dot (phase entry)",      group=G_DISP,
+                  tooltip="Marks the first bar of each new RSI climb phase — momentum just ignited.")
+showStrClimbDot  = input.bool(false, "Strong Climb dot (full intensity)", group=G_DISP,
+                  tooltip="Marks the first bar where RSI climb reaches full intensity (bucket 2, bar 5+).")
+showBg      = input.bool(true,  "OB / OS Background",     group=G_DISP)
+showTable   = input.bool(true,  "Current State Table",    group=G_DISP)
+lw          = input.int (2,     "Line Width",  minval=1, maxval=4, group=G_DISP)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RSI + SLOPE
+// ═══════════════════════════════════════════════════════════════════════════
+rsi      = ta.rsi(close, rsiLen)
+rsiSlope = rsi - rsi[slopeLen]   // raw n-bar slope (not annualised — just RSI points)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PHASE STATE MACHINE
+// ───────────────────────────────────────────────────────────────────────────
+// States:
+//   "fire"    — RSI slope ≥ flatEnter  → bullish climb
+//   "water"   — RSI slope ≤ -flatEnter → bearish fall
+//   "neutral" — slope inside hysteresis band → crest or trough zone
+//
+// Hysteresis: once in "fire" you stay until slope < flatExit (not flatEnter),
+// preventing rapid phase flipping on small RSI wiggles.
+// ═══════════════════════════════════════════════════════════════════════════
+var string phase     = "neutral"
+var string lastDir   = "none"     // last directional phase for neutral colouring
+var int    phaseBars = 0          // consecutive bars in current phase
+
+string prevPhase = phase          // snapshot BEFORE update (same bar)
+
+if phase == "fire"
+    if rsiSlope < flatExit
+        phase := "neutral"
+else if phase == "water"
+    if rsiSlope > -flatExit
+        phase := "neutral"
+else  // neutral — look for a new directional move
+    if rsiSlope >= flatEnter
+        phase := "fire"
+    else if rsiSlope <= -flatEnter
+        phase := "water"
+
+phaseBars := phase == prevPhase ? phaseBars + 1 : 1
+
+if phase == "fire"
+    lastDir := "fire"
+else if phase == "water"
+    lastDir := "water"
+
+// ═══════════════════════════════════════════════════════════════════════════
+// INTENSITY RAMP (prevents jumping straight to "strong")
+// ───────────────────────────────────────────────────────────────────────────
+// Bar 1-2  in a new phase → max intensity 0.28 (weak bucket only)
+// Bar 3-4                 → max intensity 0.58 (medium bucket)
+// Bar 5+                  → max intensity 1.00 (all buckets unlocked)
+// ═══════════════════════════════════════════════════════════════════════════
+float maxI    = phaseBars <= 2 ? 0.28 : phaseBars <= 4 ? 0.58 : 1.0
+float rawI    = math.min(math.abs(rsiSlope) / 5.0, 1.0)
+float intensity = math.min(rawI, maxI)
+
+// 3 colour buckets
+int bucket = intensity < 0.34 ? 0 : intensity < 0.67 ? 1 : 2  // 0=weak 1=med 2=strong
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 7-STATE HEAT COLOUR
+// ═══════════════════════════════════════════════════════════════════════════
+color heatCol =
+  phase == "fire"  ? (bucket == 0 ? weakClimbC : bucket == 1 ? medClimbC : strClimbC) :
+  phase == "water" ? (bucket == 0 ? weakFallC  : bucket == 1 ? medFallC  : strFallC)  :
+  lastDir == "fire"  ? crestC  :
+  lastDir == "water" ? troughC :
+  color.gray
+
+// ─── Current phase label (for table) ───────────────────────────────────────
+string phaseLabel =
+  phase == "fire"  ? (bucket == 0 ? "Weak climb" : bucket == 1 ? "Medium climb" : "Strong climb") :
+  phase == "water" ? (bucket == 0 ? "Weak fall"  : bucket == 1 ? "Medium fall"  : "Strong fall")  :
+  lastDir == "fire"  ? "Crest"  :
+  lastDir == "water" ? "Trough" :
+  "Neutral"
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PLOTS
+// ═══════════════════════════════════════════════════════════════════════════
+plot(rsi, "Smart RSI", color=heatCol, linewidth=lw)
+
+hline(70, "Overbought", color=color.new(#F43F5E, 55), linestyle=hline.style_dashed)
+hline(50, "Midline",    color=color.new(color.gray,  70), linestyle=hline.style_dotted)
+hline(30, "Oversold",   color=color.new(#14B8A6, 55), linestyle=hline.style_dashed)
+
+bgcolor(showBg and rsi > 70 ? color.new(#F43F5E, 92) : na, title="OB Zone")
+bgcolor(showBg and rsi < 30 ? color.new(#14B8A6, 92) : na, title="OS Zone")
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RSI ZONE TRACKING
+// ───────────────────────────────────────────────────────────────────────────
+// A "crest bar"  is the first neutral bar after a fire phase  (RSI peaked).
+// A "trough bar" is the first neutral bar after a water phase (RSI troughed).
+// These are the RSI-side anchor points for signal matching.
+// ═══════════════════════════════════════════════════════════════════════════
+bool isCrestBar  = phase == "neutral" and prevPhase == "fire"
+bool isTroughBar = phase == "neutral" and prevPhase == "water"
+
+// Persist zone arrays (bar_index + RSI value at the zone)
+var array<int>   crestIdx  = array.new_int  (0)
+var array<float> crestVal  = array.new_float(0)
+var array<int>   troughIdx = array.new_int  (0)
+var array<float> troughVal = array.new_float(0)
+
+if isCrestBar
+    array.push(crestIdx, bar_index)
+    array.push(crestVal, rsi)
+    if array.size(crestIdx) > 150
+        array.shift(crestIdx)
+        array.shift(crestVal)
+
+if isTroughBar
+    array.push(troughIdx, bar_index)
+    array.push(troughVal, rsi)
+    if array.size(troughIdx) > 150
+        array.shift(troughIdx)
+        array.shift(troughVal)
+
+// Small dots at RSI zone transitions (optional — helps users see where crests/troughs are)
+plotshape(isCrestBar  ? rsi : na, title="RSI Crest dot",  style=shape.circle,
+          location=location.absolute, color=crestC,  size=size.tiny)
+plotshape(isTroughBar ? rsi : na, title="RSI Trough dot", style=shape.circle,
+          location=location.absolute, color=troughC, size=size.tiny)
+
+// ── Climb phase transition dots ────────────────────────────────────────────
+// Weak Climb dot  — first bar entering fire phase (momentum just ignited)
+// Strong Climb dot — first bar where fire phase reaches full intensity (bucket 2)
+string prevPhaseStr  = phase[1]
+bool isFireEntry     = phase == "fire" and prevPhaseStr != "fire"            // phase just switched to fire
+bool isStrongEntry   = phase == "fire" and bucket == 2 and (bucket[1] < 2 or prevPhaseStr != "fire")  // bucket just reached 2
+
+plotshape(showWeakClimbDot and isFireEntry  ? rsi : na, title="Weak Climb dot",
+          style=shape.circle, location=location.absolute, color=weakClimbC, size=size.tiny)
+plotshape(showStrClimbDot  and isStrongEntry ? rsi : na, title="Strong Climb dot",
+          style=shape.circle, location=location.absolute, color=strClimbC,  size=size.small)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PRICE PIVOT DETECTION
+// ═══════════════════════════════════════════════════════════════════════════
+float pivHigh = ta.pivothigh(high, pivotWin, pivotWin)
+float pivLow  = ta.pivotlow (low,  pivotWin, pivotWin)
+
+bool isHighPivot = not na(pivHigh)
+bool isLowPivot  = not na(pivLow)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SIGNAL MATCHING FUNCTION
+// ───────────────────────────────────────────────────────────────────────────
+// Searches the zone array for the closest entry within matchWin bars.
+// Returns [barDelta, rsiAtZone] or [na, na] if no match.
+//
+// barDelta = zoneBar - pivotBar
+//   > 0  → zone AFTER pivot  (Climb/Fall late)   → Medium signal
+//   ≈ 0  → zone AT pivot     (Crest/Trough match) → Strong signal
+//   < 0  → zone BEFORE pivot (Crest/Trough first) → Weak signal
+// ═══════════════════════════════════════════════════════════════════════════
+findNearest(int pivIdx, array<int> idxArr, array<float> valArr) =>
+    int   bestD   = na
+    float bestVal = na
+    int   sz      = array.size(idxArr)
+    if sz > 0
+        for i = 0 to sz - 1
+            int   zi = array.get(idxArr, i)
+            float zv = array.get(valArr,  i)
+            int   d  = zi - pivIdx
+            if math.abs(d) <= matchWin
+                if na(bestD) or math.abs(d) < math.abs(bestD)
+                    bestD   := d
+                    bestVal := zv
+    [bestD, bestVal]
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPER — build label + divergence line for one pivot
+// ═══════════════════════════════════════════════════════════════════════════
+processSignal(int pivIdx, float pivRsiVal, bool isHigh, int bDelta, float zoneRsi) =>
+    if not na(bDelta)
+        absD = math.abs(bDelta)
+
+        // ── Signal classification ──────────────────────────────────────────
+        //   absD ≤ 2  → Strong  (price & RSI peaked/troughed together)
+        //   bDelta > 2 → Medium (RSI still running when price turned)
+        //   bDelta < -2 → Weak  (RSI peaked/troughed before price)
+        string sigText = ""
+        string momText = ""
+        color  sigCol  = color.gray
+
+        if absD <= 2
+            if isHigh
+                sigText := "Strong Sell"
+                sigCol  := strSellC
+                momText := "Upside exhausted"
+            else
+                sigText := "Strong Buy"
+                sigCol  := strBuyC
+                momText := "Downside exhausted"
+        else if bDelta > 0  // zone AFTER pivot — momentum still running
+            if isHigh
+                sigText := "Medium Buy"
+                sigCol  := medBuyC
+                momText := "Upside live"
+            else
+                sigText := "Medium Sell"
+                sigCol  := medSellC
+                momText := "Downside live"
+        else  // zone BEFORE pivot — oscillator edge spent
+            if isHigh
+                sigText := "Weak Sell"
+                sigCol  := wkSellC
+                momText := "Upside exhausted"
+            else
+                sigText := "Weak Buy"
+                sigCol  := wkBuyC
+                momText := "Downside exhausted"
+
+        // ── Label / Tooltip ───────────────────────────────────────────────
+        // Strong signals  → visible pill label in RSI pane (always on when showSignals=true).
+        //                   Y anchored at the RSI value itself — no vertical offset that
+        //                   could bleed above the pane boundary into the main chart.
+        // Medium / Weak   → label.style_none (invisible box, empty text) + tooltip text.
+        //                   TradingView shows the tooltip on hover over that bar position.
+        //                   No visible clutter; no bleed to the main chart.
+        string fullText = showMom ? sigText + "\n" + momText : sigText
+
+        if absD <= 2
+            // STRONG — always-visible pill
+            if showSignals
+                lStyle = isHigh ? label.style_label_down : label.style_label_up
+                label.new(
+                  x         = pivIdx,
+                  y         = pivRsiVal,
+                  text      = fullText,
+                  style     = lStyle,
+                  color     = color.new(sigCol, 10),
+                  textcolor = color.white,
+                  size      = size.small,
+                  tooltip   = fullText)
+        else
+            // MEDIUM / WEAK — invisible hover target; tooltip appears on bar hover
+            if showMedWkLabels
+                label.new(
+                  x         = pivIdx,
+                  y         = pivRsiVal,
+                  text      = "",
+                  tooltip   = fullText,
+                  style     = label.style_none,
+                  color     = color.new(sigCol, 85),
+                  textcolor = color.white,
+                  size      = size.normal)
+
+        // ── Divergence line between RSI zone bar and price pivot bar ───────
+        if showDivLine and not na(zoneRsi)
+            int zoneBar = pivIdx + bDelta
+            line.new(
+              x1    = zoneBar,  y1 = zoneRsi,
+              x2    = pivIdx,   y2 = pivRsiVal,
+              color = color.new(sigCol, 40),
+              style = line.style_dashed,
+              width = 1)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PROCESS HIGH PIVOTS
+// ═══════════════════════════════════════════════════════════════════════════
+if isHighPivot
+    int   pivIdx    = bar_index - pivotWin   // actual pivot bar (delayed by right-window)
+    float pivRsiVal = rsi[pivotWin]          // RSI value at that bar
+
+    [bDelta, zoneRsi] = findNearest(pivIdx, crestIdx, crestVal)
+    processSignal(pivIdx, pivRsiVal, true, bDelta, zoneRsi)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PROCESS LOW PIVOTS
+// ═══════════════════════════════════════════════════════════════════════════
+if isLowPivot
+    int   pivIdx    = bar_index - pivotWin
+    float pivRsiVal = rsi[pivotWin]
+
+    [bDelta, zoneRsi] = findNearest(pivIdx, troughIdx, troughVal)
+    processSignal(pivIdx, pivRsiVal, false, bDelta, zoneRsi)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CURRENT STATE TABLE (top-right corner)
+// ═══════════════════════════════════════════════════════════════════════════
+if showTable and barstate.islast
+    var table t = table.new(position.top_right, 2, 4,
+                            bgcolor      = color.new(color.black, 75),
+                            border_color = color.new(color.gray, 60),
+                            border_width = 1)
+
+    table.cell(t, 0, 0, "Smart RSI",  text_color=color.white,       text_size=size.small, text_halign=text.align_left)
+    table.cell(t, 1, 0, str.tostring(math.round(rsi, 1)),
+                         text_color = heatCol, text_size=size.normal, text_halign=text.align_right)
+
+    table.cell(t, 0, 1, "Phase",      text_color=color.new(color.gray, 20), text_size=size.tiny, text_halign=text.align_left)
+    table.cell(t, 1, 1, phaseLabel,   text_color=heatCol, text_size=size.tiny, text_halign=text.align_right)
+
+    table.cell(t, 0, 2, "Slope",      text_color=color.new(color.gray, 20), text_size=size.tiny, text_halign=text.align_left)
+    table.cell(t, 1, 2, str.tostring(math.round(rsiSlope, 2)),
+                         text_color = rsiSlope > 0 ? #22C55E : rsiSlope < 0 ? #F43F5E : color.gray,
+                         text_size  = size.tiny, text_halign = text.align_right)
+
+    table.cell(t, 0, 3, "Signal",     text_color=color.new(color.gray, 20), text_size=size.tiny, text_halign=text.align_left)
+    string sigSummary = rsi > 70 ? "Overbought zone" : rsi < 30 ? "Oversold zone" : phaseLabel
+    table.cell(t, 1, 3, sigSummary,   text_color=heatCol, text_size=size.tiny, text_halign=text.align_right)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ALERT CONDITIONS
+// ═══════════════════════════════════════════════════════════════════════════
+// Create alerts via: right-click indicator → Add alert → choose condition
+
+alertcondition(isLowPivot,
+  title  = "Any Buy Signal",
+  message= "Smart RSI — Buy signal detected on {{ticker}} ({{interval}})")
+
+alertcondition(isHighPivot,
+  title  = "Any Sell Signal",
+  message= "Smart RSI — Sell signal detected on {{ticker}} ({{interval}})")
+
+alertcondition(isLowPivot  and not na(ta.pivotlow(low, pivotWin, pivotWin)),
+  title  = "Strong Buy (Trough match)",
+  message= "Smart RSI — STRONG BUY on {{ticker}}: price & RSI troughed together")
+
+alertcondition(isHighPivot and not na(ta.pivothigh(high, pivotWin, pivotWin)),
+  title  = "Strong Sell (Crest match)",
+  message= "Smart RSI — STRONG SELL on {{ticker}}: price & RSI crested together")
+
+alertcondition(isCrestBar,
+  title  = "RSI Crest zone entered",
+  message= "Smart RSI — RSI entering Crest zone on {{ticker}}")
+
+alertcondition(isTroughBar,
+  title  = "RSI Trough zone entered",
+  message= "Smart RSI — RSI entering Trough zone on {{ticker}}")
