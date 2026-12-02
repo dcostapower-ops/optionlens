@@ -52,7 +52,7 @@ $worker   = Join-Path $here 'src\index.js'
 # Expected totals for the untouched baseline. Any mismatch means the baseline
 # itself was modified, which invalidates every guarantee below.
 $BASE_COUNT  = 46
-$BASE_BYTES  = 21617399
+$BASE_BYTES  = 21610389      # the PRISTINE baseline, before any overlay
 $WORKER_SIZE = 199569
 
 # Live origins. Staging has no custom domain by design.
@@ -137,7 +137,16 @@ function Invoke-Build {
     Fail "public/ has $final files, expected $($BASE_COUNT + $added). Do not deploy."
   }
 
-  Ok "Built public/: $final files (baseline $BASE_COUNT + $added added), worker $wsize bytes."
+  # Byte check, computed rather than hardcoded: start from the pristine
+  # baseline, subtract what each overlay file replaced, add what it contributes.
+  $wantBytes = $BASE_BYTES
+  foreach ($c in $changes) { $wantBytes = $wantBytes - $c.Before + $c.After }
+  $gotBytes = (Get-ChildItem $dest -Recurse -File -Force | Measure-Object Length -Sum).Sum
+  if ($gotBytes -ne $wantBytes) {
+    Fail "public/ is $gotBytes bytes, expected $wantBytes. Do not deploy."
+  }
+
+  Ok "Built public/: $final files (baseline $BASE_COUNT + $added added), $gotBytes bytes, worker $wsize bytes."
   return $changes
 }
 

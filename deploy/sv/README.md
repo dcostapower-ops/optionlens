@@ -49,9 +49,11 @@ that the baseline matches production byte for byte.
 
 `build` refuses to continue unless:
 
-- the baseline is exactly **46 files / 21,617,399 bytes** — proves it was not edited
+- the baseline is exactly **46 files / 21,610,389 bytes** — proves it was not edited
 - `src\index.js` is exactly **199,569 bytes** — a CRLF-mangled checkout reads 204,247
-- the assembled `public/` holds exactly `46 + (files added by the overlay)`
+- the assembled `public/` holds exactly `46 + (files added by the overlay)`, and its byte
+  total matches baseline minus what each overlay file replaced plus what it adds —
+  computed, not hardcoded
 
 `public/` is destroyed and rebuilt every time rather than merged into, so a
 stale file cannot survive into a deploy. `desktop.ini`, `Thumbs.db` and
