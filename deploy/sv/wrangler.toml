@@ -74,3 +74,62 @@ run_worker_first = true
 # Auto-renewal cron: runs daily at 01:00 UTC
 [triggers]
 crons = ["0 1 * * *"]
+
+# ============================================================================
+# STAGING   worker: stockvizor-stage   https://stockvizor-stage.fdcosta.workers.dev
+# ----------------------------------------------------------------------------
+# Deploy with:  npx wrangler deploy -e staging      (or the SV Deploy window)
+#
+# SAFETY: routes and triggers are INHERITABLE keys in wrangler. Without the
+# explicit empty overrides below, staging would inherit production's routes and
+# serve stockvizor.com, and would inherit the 01:00 UTC auto-renewal cron and
+# charge real customers twice a day. Never delete those two lines.
+#
+# Bindings are NOT inheritable, so each is redeclared. Staging has its own KV
+# namespace (SCREENER_CACHE_STAGING) and its own Durable Object instance, so
+# its cache and coordinator state are separate from production.
+#
+# Secrets are per-environment and are NOT copied from production:
+#   npx wrangler secret put <NAME> --env staging
+# Required: SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY
+#           POLYGON_KEY ANTHROPIC_KEY MAINT_SECRET
+#           STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
+#
+# Staging points at the SAME Supabase project as production but uses Stripe
+# TEST keys, so no real charges can occur. Because the database is shared,
+# staging is for UI and read-path testing only - do not exercise write paths,
+# batch jobs or schema changes against it.
+# ============================================================================
+
+[env.staging]
+name = "stockvizor-stage"
+main = "src/index.js"
+workers_dev = true
+preview_urls = true
+compatibility_date = "2026-07-21"
+compatibility_flags = ["nodejs_compat"]
+
+routes = []          # MUST stay empty - see SAFETY above
+
+[env.staging.triggers]
+crons = []           # MUST stay empty - see SAFETY above
+
+[[env.staging.kv_namespaces]]
+binding = "SCREENER_CACHE"
+id = "8cdcf675cffd44d1883ac03f75bfed39"   # SCREENER_CACHE_STAGING
+
+[[env.staging.durable_objects.bindings]]
+name = "SCREENER_DO"
+class_name = "ScreenerCoordinator"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScreenerCoordinator"]
+
+[env.staging.assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[env.staging.observability]
+enabled = true
