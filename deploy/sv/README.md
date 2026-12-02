@@ -1,11 +1,102 @@
-# Production restore tree — StockVizor
+# StockVizor deploy — `sv.ps1`
 
-A deploy-ready copy of **production as it runs today**, with one change:
-the admin console (`m.html`) carries the six fixes from this branch.
+Deploys the Cloudflare Worker and its static assets to **production** or
+**staging**, where the only thing that can change is what you explicitly put in
+`overlay/`.
 
-Everything else is byte-identical to what Cloudflare is serving.
+```powershell
+cd deploy\sv
+.\sv.ps1 plan   staging       # show the changeset, deploy nothing
+.\sv.ps1 deploy staging       # deploy, then verify the live bytes
+.\sv.ps1 deploy production
+```
+
+## How the delta works
+
+```
+public/   =   baseline              +   overlay/
+              46 files captured          ONLY the files you are changing
+              from the live site
+```
+
+**`overlay/` is the delta.** Put a file there to ship it; `dir overlay` is
+literally the changeset. Everything else is copied from an immutable baseline,
+so no other file can change by accident.
+
+That matters because `wrangler deploy` treats `./public` as the **complete**
+asset set — any file missing from it is **deleted from the live site**, with no
+warning. Assembling from a known-good baseline makes that impossible to do by
+mistake. It also means you never hand-manage 46 files to change one.
+
+Cloudflare already does delta *upload* on its own: it hashes each asset and
+sends only what changed. The 2026-12-01 deploy reported `Found 1 new or
+modified static asset` with `45 already uploaded` — independent confirmation
+that the baseline matches production byte for byte.
+
+## Commands
+
+| command | what it does |
+|---|---|
+| `build` | assembles `public/`, runs the integrity checks, touches nothing remote |
+| `plan <env>` | build + print the changeset + `wrangler --dry-run` |
+| `deploy <env>` | plan, require you to type the environment name, deploy, then verify |
+| `verify <env>` | fetch the changed files from the live origin and compare bytes |
+
+`<env>` is `production` or `staging`. There is no default — you always say it.
+`-Yes` skips the confirmation prompt (for scripted use only).
+
+### Guards
+
+`build` refuses to continue unless:
+
+- the baseline is exactly **46 files / 21,617,399 bytes** — proves it was not edited
+- `src\index.js` is exactly **199,569 bytes** — a CRLF-mangled checkout reads 204,247
+- the assembled `public/` holds exactly `46 + (files added by the overlay)`
+
+`public/` is destroyed and rebuilt every time rather than merged into, so a
+stale file cannot survive into a deploy. `desktop.ini`, `Thumbs.db` and
+`.DS_Store` are stripped — a hidden `desktop.ini` under OneDrive was caught
+being counted as a 47th asset during the 2026-12-01 deploy.
+
+`verify` resolves hashed routes (`/ab4d46…` → `m.html`) by parsing `PATH_MAP`
+out of `src\index.js`, so it keeps working after `deploy.ps1` rotates the
+route tokens.
+
+## Staging
+
+`stockvizor-stage`, reachable only at
+`https://stockvizor-stage.fdcosta.workers.dev`.
+
+**`routes` and `triggers` are inheritable keys in wrangler.** Without the
+explicit `routes = []` and `crons = []` overrides in `[env.staging]`, staging
+would inherit production's routes and serve `stockvizor.com`, and would inherit
+the 01:00 UTC auto-renewal cron — charging real customers twice a day. Never
+remove those two lines.
+
+Staging has its own KV namespace (`SCREENER_CACHE_STAGING`) and its own
+Durable Object instance, so cache and coordinator state are separate.
+
+### Staging secrets
+
+Not copied from production. Set each with:
+
+```powershell
+npx wrangler secret put <NAME> --env staging
+```
+
+`SUPABASE_URL` · `SUPABASE_ANON_KEY` · `SUPABASE_SERVICE_ROLE_KEY` ·
+`POLYGON_KEY` · `ANTHROPIC_KEY` · `MAINT_SECRET` ·
+`STRIPE_SECRET_KEY` · `STRIPE_WEBHOOK_SECRET`
+
+Staging points at the **same Supabase project** as production but uses **Stripe
+test keys** (`sk_test_…`), so no real charges can occur. Because the database is
+shared, **staging is for UI and read-path testing only** — do not exercise write
+paths, batch jobs or schema changes against it. For that you would need a
+separate Supabase project.
 
 ## Why this exists
+
+
 
 No folder on any machine matched production.
 

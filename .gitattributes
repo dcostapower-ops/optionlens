@@ -8,5 +8,6 @@
 # -text disables all conversion for them.
 
 backups/**                      -text
-deploy/production-restore/src/** -text
+deploy/sv/src/** -text
+deploy/sv/overlay/** -text
 public/**                       -text

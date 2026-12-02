@@ -50,7 +50,6 @@ routes = [
 # it to false and silently turn logging off.
 [observability]
 enabled = true
-redact_query_string = false
 
   [observability.logs]
   enabled = true
