@@ -98,7 +98,7 @@ function Get-LastDeploy($env) {
 # ------------------------------------------------------------------ form --
 $F = New-Object Windows.Forms.Form
 $F.Text = 'SV Deploy - StockVizor'
-$F.Size = New-Object Drawing.Size(1020, 790)
+$F.Size = New-Object Drawing.Size(1020, 846)
 $F.StartPosition = 'CenterScreen'
 $F.Font = New-Object Drawing.Font('Segoe UI', 9)
 
@@ -148,20 +148,24 @@ $lblPrd.Location = New-Object Drawing.Point(14, 58); $lblPrd.Size = New-Object D
 $gbEnv.Controls.Add($lblPrd)
 
 # --- buttons ---------------------------------------------------------------
-function New-Btn($text, $x, $w) {
+function New-Btn($text, $x, $y, $w) {
   $b = New-Object Windows.Forms.Button
   $b.Text = $text
-  $b.Location = New-Object Drawing.Point($x, 350)
+  $b.Location = New-Object Drawing.Point($x, $y)
   $b.Size = New-Object Drawing.Size($w, 40)
   $F.Controls.Add($b); $b
 }
-$btnRefresh  = New-Btn 'Refresh'               14  110
-$btnStage    = New-Btn '1.  Deploy to STAGING' 134 220
-$btnVerStage = New-Btn 'Check staging'         362 140
-$btnProd     = New-Btn '2.  Deploy to PRODUCTION' 514 230
-$btnVerProd  = New-Btn 'Check production'      754 140
-$btnOpenLog  = New-Btn 'Open log'              900  94
+# row 1 - getting my work onto this machine, and looking at things
+$btnPull     = New-Btn 'Get my latest changes'  14 350 200
+$btnRefresh  = New-Btn 'Refresh'               222 350 110
+$btnOpenLog  = New-Btn 'Open log'              340 350 110
+# row 2 - deploying, left to right in the order you do it
+$btnStage    = New-Btn '1.  Deploy to STAGING'  14 398 220
+$btnVerStage = New-Btn 'Check staging'         242 398 140
+$btnProd     = New-Btn '2.  Deploy to PRODUCTION' 390 398 230
+$btnVerProd  = New-Btn 'Check production'      628 398 140
 
+$btnPull.BackColor  = [Drawing.Color]::FromArgb(235, 235, 235)
 $btnStage.BackColor = [Drawing.Color]::FromArgb(222, 240, 255)
 $btnProd.BackColor  = [Drawing.Color]::FromArgb(255, 232, 222)
 $btnProd.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
@@ -169,7 +173,7 @@ $btnProd.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold
 # --- log -------------------------------------------------------------------
 $gbLog = New-Object Windows.Forms.GroupBox
 $gbLog.Text = ' Log '
-$gbLog.Location = New-Object Drawing.Point(14, 398)
+$gbLog.Location = New-Object Drawing.Point(14, 450)
 $gbLog.Size = New-Object Drawing.Size(980, 310)
 $F.Controls.Add($gbLog)
 
@@ -181,7 +185,7 @@ $rtb.Font = New-Object Drawing.Font('Consolas', 9)
 $gbLog.Controls.Add($rtb)
 
 $status = New-Object Windows.Forms.Label
-$status.Location = New-Object Drawing.Point(14, 716)
+$status.Location = New-Object Drawing.Point(14, 772)
 $status.Size = New-Object Drawing.Size(980, 20)
 $F.Controls.Add($status)
 
@@ -244,17 +248,21 @@ function Refresh-Ui {
 # Runs sv.ps1 as a child process and streams its output into the log pane, so
 # the window stays responsive and you can watch the deploy happen.
 function Run-Sv($svCommand, $env) {
-  $outF = [IO.Path]::GetTempFileName()
-  $errF = [IO.Path]::GetTempFileName()
   $argv = @('-NoProfile','-ExecutionPolicy','Bypass','-File', $svps1, $svCommand, $env)
   if ($svCommand -eq 'deploy') { $argv += '-Yes' }   # the window already confirmed
+  Run-Proc 'powershell.exe' $argv $here "sv.ps1 $svCommand $env"
+}
 
-  SayStamp "> sv.ps1 $svCommand $env" ([Drawing.Color]::DeepSkyBlue)
+function Run-Proc($exe, $argv, $workDir, $label) {
+  $outF = [IO.Path]::GetTempFileName()
+  $errF = [IO.Path]::GetTempFileName()
 
-  foreach ($b in @($btnRefresh,$btnStage,$btnVerStage,$btnProd,$btnVerProd)) { $b.Enabled = $false }
+  SayStamp "> $label" ([Drawing.Color]::DeepSkyBlue)
+
+  foreach ($b in @($btnPull,$btnRefresh,$btnStage,$btnVerStage,$btnProd,$btnVerProd)) { $b.Enabled = $false }
   $F.Cursor = [Windows.Forms.Cursors]::WaitCursor
 
-  $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argv -WorkingDirectory $here `
+  $p = Start-Process -FilePath $exe -ArgumentList $argv -WorkingDirectory $workDir `
                      -NoNewWindow -PassThru -RedirectStandardOutput $outF -RedirectStandardError $errF
   $posO = 0; $posE = 0
   while (-not $p.HasExited) {
@@ -270,9 +278,9 @@ function Run-Sv($svCommand, $env) {
 
   $F.Cursor = [Windows.Forms.Cursors]::Default
   $code = $p.ExitCode
-  if ($code -eq 0) { SayStamp "OK  ($svCommand $env)" ([Drawing.Color]::LightGreen) }
-  else             { SayStamp "FAILED - exit code $code  ($svCommand $env)" ([Drawing.Color]::Tomato) }
-  foreach ($b in @($btnRefresh,$btnStage,$btnVerStage,$btnVerProd)) { $b.Enabled = $true }
+  if ($code -eq 0) { SayStamp "OK  ($label)" ([Drawing.Color]::LightGreen) }
+  else             { SayStamp "FAILED - exit code $code  ($label)" ([Drawing.Color]::Tomato) }
+  foreach ($b in @($btnPull,$btnRefresh,$btnStage,$btnVerStage,$btnVerProd)) { $b.Enabled = $true }
   $code
 }
 
@@ -326,6 +334,19 @@ function Do-Deploy($env) {
 }
 
 # ----------------------------------------------------------------- wiring --
+$btnPull.Add_Click({
+  # Fetches whatever Claude pushed. The overlay list refreshes afterwards, so
+  # new or changed files appear without touching a terminal.
+  $before = Get-Fingerprint
+  $code = Run-Proc 'git.exe' @('pull','--ff-only') $repo 'git pull'
+  if ($code -ne 0) {
+    SayStamp 'Could not pull. If it mentions local changes, say so and they can be sorted out.' ([Drawing.Color]::Khaki)
+  }
+  Refresh-Ui
+  $after = Get-Fingerprint
+  if ($after -ne $before) { SayStamp "New change to deploy. change id $before -> $after" ([Drawing.Color]::LightGreen) }
+  elseif ($code -eq 0)    { SayStamp 'Already up to date - nothing new to deploy.' ([Drawing.Color]::DimGray) }
+})
 $btnRefresh.Add_Click({ Refresh-Ui; SayStamp 'refreshed' ([Drawing.Color]::DimGray) })
 $btnStage.Add_Click({ Do-Deploy 'staging' })
 $btnProd.Add_Click({ Do-Deploy 'production' })

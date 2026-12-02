@@ -39,6 +39,29 @@ machine* deployed and never conflicts on pull.
 The log pane streams `wrangler` output live as it runs, so you watch the deploy
 rather than wait for a verdict.
 
+### The normal round trip
+
+1. **Ask in chat** for a change — "add X to the admin screen", "fix Y on the dashboard".
+2. **Claude edits the file and puts a copy in `overlay\`**, then pushes to GitHub.
+3. **Press *Get my latest changes*.** That is `git pull`. The file list refreshes
+   and the new change appears with its before/after sizes. The log says
+   `New change to deploy. change id a1b2… -> c3d4…`
+4. **Press *1. Deploy to STAGING*.** Confirm. Watch the log.
+5. **Look at it** on `stockvizor-stage.fdcosta.workers.dev`.
+6. **Press *2. Deploy to PRODUCTION*** — only now enabled.
+
+No terminal at any point.
+
+### What this covers, and what it does not
+
+| change | path |
+|---|---|
+| **Front-end files** — `m.html`, `v.html`, `s.html`, images, JS | This window. Claude drops the file in `overlay\` and you deploy it. |
+| **Worker code** — `src\index.js`, the `/api/*` routes | **Not ready.** `src\index.js` here is esbuild *output*, not source. It deploys fine but is impractical to edit, and the readable source on this PC is missing four things production has. Reconcile that first — see below. |
+| **Supabase** — Edge Functions, SQL, cron | Claude applies these directly through its Supabase connection. Nothing for you to deploy. |
+
+### Putting a change in by hand
+
 ### Putting a change in
 
 Copy the edited file into **`overlay\`**, keeping the path it has on the live
