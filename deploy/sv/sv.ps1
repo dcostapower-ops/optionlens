@@ -240,13 +240,19 @@ function Invoke-Verify {
     $localLen  = (Get-Item $localPath).Length
     if ($map.ContainsKey($rel)) { $path = $map[$rel] } else { $path = "/$rel" }
 
-    # Download to a file, never to a string. Invoke-WebRequest's .Content is a
-    # DECODED string: its .Length counts characters after line-ending
-    # normalisation, which overstated a mixed CRLF/LF file by 367 bytes on
-    # 2026-12-02. -OutFile writes the raw bytes.
+    # Use WebClient, NOT Invoke-WebRequest. On PowerShell 5.1, IWR decodes a
+    # text response and re-encodes it on write, even with -OutFile, so the
+    # bytes on disk are not the bytes the server sent. Measured 2026-12-02 on
+    # this exact file: curl.exe 242,730 bytes, IWR 243,097, from the same
+    # machine and URL. WebClient.DownloadFile streams raw bytes.
     $tmp = Join-Path $env:TEMP ("sv-verify-" + [guid]::NewGuid().ToString('N') + ".bin")
     try {
-      Invoke-WebRequest -Uri "$origin$path" -UseBasicParsing -TimeoutSec 60 -OutFile $tmp
+      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+      $wc = New-Object System.Net.WebClient
+      $wc.Headers.Add('User-Agent', 'sv.ps1 deploy verifier')
+      $wc.Headers.Add('Cache-Control', 'no-cache')
+      $wc.DownloadFile("$origin$path", $tmp)
+      $wc.Dispose()
       $liveHash = (Get-FileHash $tmp -Algorithm SHA256).Hash
       $liveLen  = (Get-Item $tmp).Length
     } catch {
