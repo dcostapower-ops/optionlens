@@ -1,4 +1,56 @@
-# StockVizor deploy — `sv.ps1`
+# StockVizor deploy
+
+Two ways in. **Use the window unless you have a reason not to.**
+
+## The window — `SV Deploy.cmd`
+
+Double-click **`SV Deploy.cmd`**. No typing, no flags.
+
+```
+ overlay\  ->  1 file(s) to deploy    (everything else comes from the frozen
+                                       baseline and cannot change)
+ change id: 7a1c9e04b2f3d851
+
+ ┌ Files this deploy will change ──────────────────────────────────────────┐
+ │ File      Status     Live now   Will become   SHA256                     │
+ │ m.html    CHANGED     235,720       242,730   99d393ad3e61               │
+ └──────────────────────────────────────────────────────────────────────────┘
+
+ ┌ Environments ───────────────────────────────────────────────────────────┐
+ │ STAGING      last deployed 2026-12-02 21:40   change id 7a1c9e04b2f3d851 │
+ │ PRODUCTION   last deployed 2026-12-02 04:39   change id 3f20b77c91ea4d16 │
+ └──────────────────────────────────────────────────────────────────────────┘
+
+ [ Refresh ] [ 1. Deploy to STAGING ] [ Check staging ]
+             [ 2. Deploy to PRODUCTION ] [ Check production ] [ Open log ]
+```
+
+**Production is locked until staging passes.** The *Deploy to PRODUCTION*
+button is greyed out until this exact set of files — same files, same content —
+has been deployed to staging *and* verified against the live staging site. Edit
+a file afterwards and the change id moves, which re-locks production
+automatically. There is no override in the UI.
+
+Everything is written to **`deploy-log.jsonl`**: timestamp, environment,
+success or failure, exit code, change id, and every file with its size and
+hash. *Open log* shows it. It is gitignored, so it is a record of what *this
+machine* deployed and never conflicts on pull.
+
+The log pane streams `wrangler` output live as it runs, so you watch the deploy
+rather than wait for a verdict.
+
+### Putting a change in
+
+Copy the edited file into **`overlay\`**, keeping the path it has on the live
+site (`m.html` at the root, `img\logo.png` in a subfolder). Press *Refresh* and
+it appears in the list. That folder is the entire delta — nothing outside it can
+change.
+
+## The command line — `sv.ps1`
+
+The window is a front end to this; both do the same work.
+
+### Commands
 
 Deploys the Cloudflare Worker and its static assets to **production** or
 **staging**, where the only thing that can change is what you explicitly put in
