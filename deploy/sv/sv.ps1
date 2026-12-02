@@ -180,7 +180,7 @@ function Invoke-Plan {
 
   Head "WRANGLER DRY RUN"
   if ($Env -eq 'staging') { npx wrangler deploy -e staging --dry-run | Out-Host }
-  else                    { npx wrangler deploy --dry-run | Out-Host }
+  else                    { npx wrangler deploy --env="" --dry-run | Out-Host }
   if ($LASTEXITCODE -ne 0) { Fail "wrangler --dry-run exited $LASTEXITCODE" }
 }
 
@@ -209,7 +209,7 @@ function Invoke-Deploy {
 
   Head "DEPLOYING"
   if ($Env -eq 'staging') { npx wrangler deploy -e staging | Out-Host }
-  else                    { npx wrangler deploy | Out-Host }
+  else                    { npx wrangler deploy --env="" | Out-Host }
   if ($LASTEXITCODE -ne 0) { Fail "wrangler deploy exited $LASTEXITCODE - verify the live site before retrying." }
 
   Start-Sleep -Seconds 5
