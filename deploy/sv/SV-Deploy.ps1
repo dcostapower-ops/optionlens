@@ -248,12 +248,19 @@ function Refresh-Ui {
 # Runs sv.ps1 as a child process and streams its output into the log pane, so
 # the window stays responsive and you can watch the deploy happen.
 function Run-Sv($svCommand, $env) {
-  $argv = @('-NoProfile','-ExecutionPolicy','Bypass','-File', $svps1, $svCommand, $env)
+  if (-not (Test-Path $svps1)) {
+    SayStamp "Cannot find sv.ps1 at: $svps1" ([Drawing.Color]::Tomato)
+    SayStamp "Press 'Get my latest changes', or check the file is really there." ([Drawing.Color]::Tomato)
+    return 1
+  }
+  $argv = @('-NoProfile','-ExecutionPolicy','Bypass','-File', "`"$svps1`"", $svCommand, $env)
   if ($svCommand -eq 'deploy') { $argv += '-Yes' }   # the window already confirmed
-  Run-Proc 'powershell.exe' $argv $here "sv.ps1 $svCommand $env"
+  # 'Live matches local' is sv.ps1's final word on a successful verify, and
+  # deploy ends by verifying, so it covers both.
+  Run-Proc 'powershell.exe' $argv $here "sv.ps1 $svCommand $env" 'Live matches local'
 }
 
-function Run-Proc($exe, $argv, $workDir, $label) {
+function Run-Proc($exe, $argv, $workDir, $label, $successPattern) {
   $outF = [IO.Path]::GetTempFileName()
   $errF = [IO.Path]::GetTempFileName()
   $script:ProcOut = New-Object Text.StringBuilder
@@ -288,9 +295,15 @@ function Run-Proc($exe, $argv, $workDir, $label) {
     # The production gate depends on this verdict, so rather than guessing a
     # default, read sv.ps1's own words out of the captured output. sv.ps1
     # prints 'FAILED:' on every failure path and nothing else does.
+    # FAIL CLOSED. Judge success only on POSITIVE evidence that the command
+    # finished its job. Looking for the absence of an error message is not
+    # good enough: on 2026-12-03 powershell.exe failed to start sv.ps1 at all,
+    # printed its own banner, and that output matched no failure pattern - so
+    # the run was recorded as OK. A staging deploy judged that way would
+    # unlock production off a deploy that never happened.
     $txt = $script:ProcOut.ToString()
-    if ($txt -match 'FAILED:|do not match|Do NOT deploy|exited \d') { $code = 1 } else { $code = 0 }
-    SayStamp "(Windows did not report an exit code; judged '$(if($code -eq 0){'ok'}else{'failed'})' from the output above)" ([Drawing.Color]::Gray)
+    if ($successPattern -and $txt -match $successPattern) { $code = 0 } else { $code = 1 }
+    SayStamp "(Windows reported no exit code; judged '$(if($code -eq 0){'ok'}else{'FAILED'})' - looked for: $successPattern)" ([Drawing.Color]::Gray)
   }
   if ($code -eq 0) { SayStamp "OK  ($label)" ([Drawing.Color]::LightGreen) }
   else             { SayStamp "FAILED - exit code $code  ($label)" ([Drawing.Color]::Tomato) }
@@ -353,7 +366,7 @@ $btnPull.Add_Click({
   # Fetches whatever Claude pushed. The overlay list refreshes afterwards, so
   # new or changed files appear without touching a terminal.
   $before = Get-Fingerprint
-  $code = Run-Proc 'git.exe' @('pull','--ff-only') $repo 'git pull'
+  $code = Run-Proc 'git.exe' @('pull','--ff-only') $repo 'git pull' 'Already up to date|Fast-forward|Updating '
   if ($code -ne 0) {
     SayStamp 'Could not pull. If it mentions local changes, say so and they can be sorted out.' ([Drawing.Color]::Khaki)
   }
