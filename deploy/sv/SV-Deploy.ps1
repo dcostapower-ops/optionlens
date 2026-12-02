@@ -256,6 +256,7 @@ function Run-Sv($svCommand, $env) {
 function Run-Proc($exe, $argv, $workDir, $label) {
   $outF = [IO.Path]::GetTempFileName()
   $errF = [IO.Path]::GetTempFileName()
+  $script:ProcOut = New-Object Text.StringBuilder
 
   SayStamp "> $label" ([Drawing.Color]::DeepSkyBlue)
 
@@ -271,13 +272,26 @@ function Run-Proc($exe, $argv, $workDir, $label) {
     $posE = Drain $errF $posE ([Drawing.Color]::Khaki)
     [Windows.Forms.Application]::DoEvents()
   }
+  $p.WaitForExit()                 # without this ExitCode can come back null
   Start-Sleep -Milliseconds 400
   $posO = Drain $outF $posO ([Drawing.Color]::Gainsboro)
   $posE = Drain $errF $posE ([Drawing.Color]::Khaki)
   Remove-Item $outF, $errF -Force -ErrorAction SilentlyContinue
 
   $F.Cursor = [Windows.Forms.Cursors]::Default
-  $code = $p.ExitCode
+
+  $code = $null
+  try { $code = $p.ExitCode } catch { }
+  if ($null -eq $code) {
+    # Start-Process -PassThru does not reliably surface ExitCode on Windows
+    # PowerShell 5.1 - seen returning empty for a run that plainly succeeded.
+    # The production gate depends on this verdict, so rather than guessing a
+    # default, read sv.ps1's own words out of the captured output. sv.ps1
+    # prints 'FAILED:' on every failure path and nothing else does.
+    $txt = $script:ProcOut.ToString()
+    if ($txt -match 'FAILED:|do not match|Do NOT deploy|exited \d') { $code = 1 } else { $code = 0 }
+    SayStamp "(Windows did not report an exit code; judged '$(if($code -eq 0){'ok'}else{'failed'})' from the output above)" ([Drawing.Color]::Gray)
+  }
   if ($code -eq 0) { SayStamp "OK  ($label)" ([Drawing.Color]::LightGreen) }
   else             { SayStamp "FAILED - exit code $code  ($label)" ([Drawing.Color]::Tomato) }
   foreach ($b in @($btnPull,$btnRefresh,$btnStage,$btnVerStage,$btnVerProd)) { $b.Enabled = $true }
@@ -293,6 +307,7 @@ function Drain($file, $pos, $colour) {
     $buf = New-Object byte[] ($fs.Length - $pos)
     $n = $fs.Read($buf, 0, $buf.Length)
     $text = [Text.Encoding]::UTF8.GetString($buf, 0, $n)
+    if ($script:ProcOut) { [void]$script:ProcOut.Append($text) }
     foreach ($line in ($text -split "`r?`n")) {
       if ($line.Trim()) { Say ("    " + $line) $colour }
     }
