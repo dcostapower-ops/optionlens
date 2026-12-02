@@ -40,7 +40,7 @@ that the baseline matches production byte for byte.
 | `build` | assembles `public/`, runs the integrity checks, touches nothing remote |
 | `plan <env>` | build + print the changeset + `wrangler --dry-run` |
 | `deploy <env>` | plan, require you to type the environment name, deploy, then verify |
-| `verify <env>` | fetch the changed files from the live origin and compare bytes |
+| `verify <env>` | fetch the changed files from the live origin and compare SHA256 |
 
 `<env>` is `production` or `staging`. There is no default — you always say it.
 `-Yes` skips the confirmation prompt (for scripted use only).
@@ -60,9 +60,22 @@ stale file cannot survive into a deploy. `desktop.ini`, `Thumbs.db` and
 `.DS_Store` are stripped — a hidden `desktop.ini` under OneDrive was caught
 being counted as a 47th asset during the 2026-12-01 deploy.
 
-`verify` resolves hashed routes (`/ab4d46…` → `m.html`) by parsing `PATH_MAP`
-out of `src\index.js`, so it keeps working after `deploy.ps1` rotates the
-route tokens.
+`verify` downloads each changed file and compares **SHA256 of the raw bytes** —
+a hash rather than a size, because a same-length content change would pass a
+byte count.
+
+It uses `System.Net.WebClient`, deliberately **not** `Invoke-WebRequest`. On
+PowerShell 5.1, IWR decodes a text response and re-encodes it on write — even
+with `-OutFile` — so what lands on disk is not what the server sent. Measured
+against `m.html` on 2026-12-02, same machine, same URL:
+
+| client | bytes |
+|---|---|
+| `curl.exe` | 242,730 — correct |
+| `Invoke-WebRequest -OutFile` | 243,097 — re-encoded |
+
+It resolves hashed routes (`/ab4d46…` → `m.html`) by parsing `PATH_MAP` out of
+`src\index.js`, so it survives route-token rotation.
 
 ## Staging
 
