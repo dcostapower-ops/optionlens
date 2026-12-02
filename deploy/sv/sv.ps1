@@ -235,20 +235,32 @@ function Invoke-Verify {
   Head "VERIFY $Env  ($origin)"
   $bad = 0
   foreach ($rel in $targets) {
-    $local = (Get-Item (Join-Path $dest $rel)).Length
+    $localPath = Join-Path $dest $rel
+    $localHash = (Get-FileHash $localPath -Algorithm SHA256).Hash
+    $localLen  = (Get-Item $localPath).Length
     if ($map.ContainsKey($rel)) { $path = $map[$rel] } else { $path = "/$rel" }
+
+    # Download to a file, never to a string. Invoke-WebRequest's .Content is a
+    # DECODED string: its .Length counts characters after line-ending
+    # normalisation, which overstated a mixed CRLF/LF file by 367 bytes on
+    # 2026-12-02. -OutFile writes the raw bytes.
+    $tmp = Join-Path $env:TEMP ("sv-verify-" + [guid]::NewGuid().ToString('N') + ".bin")
     try {
-      $r    = Invoke-WebRequest -Uri "$origin$path" -UseBasicParsing -TimeoutSec 30
-      $live = $r.RawContentLength
-      if ($live -le 0) { $live = $r.Content.Length }
+      Invoke-WebRequest -Uri "$origin$path" -UseBasicParsing -TimeoutSec 60 -OutFile $tmp
+      $liveHash = (Get-FileHash $tmp -Algorithm SHA256).Hash
+      $liveLen  = (Get-Item $tmp).Length
     } catch {
-      Write-Host ("  {0,-28} FETCH FAILED {1}" -f $rel, $_.Exception.Message) -ForegroundColor Red
+      Write-Host ("  {0,-24} FETCH FAILED  {1}" -f $rel, $_.Exception.Message) -ForegroundColor Red
       $bad++; continue
+    } finally {
+      if (Test-Path $tmp) { Remove-Item $tmp -Force }
     }
-    if ($live -eq $local) {
-      Write-Host ("  {0,-28} {1,-45} {2} bytes  OK" -f $rel, $path, $live) -ForegroundColor Green
+
+    if ($liveHash -eq $localHash) {
+      Write-Host ("  {0,-24} {1,-36} {2} bytes  MATCH" -f $rel, $path, $liveLen) -ForegroundColor Green
     } else {
-      Write-Host ("  {0,-28} {1,-45} live {2} != local {3}" -f $rel, $path, $live, $local) -ForegroundColor Red
+      Write-Host ("  {0,-24} {1,-36} live {2}b {3}" -f $rel, $path, $liveLen, $liveHash.Substring(0,12)) -ForegroundColor Red
+      Write-Host ("  {0,-24} {1,-36} local {2}b {3}" -f '', '', $localLen, $localHash.Substring(0,12)) -ForegroundColor Red
       $bad++
     }
   }
@@ -259,7 +271,7 @@ function Invoke-Verify {
     Write-Host "re-run '.\sv.ps1 verify $Env' before concluding the deploy failed." -ForegroundColor Yellow
     exit 1
   }
-  Ok "Live matches local."
+  Ok "Live matches local (SHA256)."
 }
 
 switch ($Command) {
