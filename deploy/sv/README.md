@@ -64,15 +64,35 @@ being counted as a 47th asset during the 2026-12-01 deploy.
 a hash rather than a size, because a same-length content change would pass a
 byte count.
 
-It uses `System.Net.WebClient`, deliberately **not** `Invoke-WebRequest`. On
-PowerShell 5.1, IWR decodes a text response and re-encodes it on write — even
-with `-OutFile` — so what lands on disk is not what the server sent. Measured
-against `m.html` on 2026-12-02, same machine, same URL:
+It fetches with `System.Net.WebClient` and **strips Cloudflare's analytics
+beacon before hashing**.
+
+Cloudflare Web Analytics is enabled on this zone, so the edge injects
+
+```html
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/..."
+        data-cf-beacon='{"version":"...","token":"..."}'></script>
+```
+
+immediately before `</body>` on HTML responses. Measured on `m.html`,
+2026-12-02: the tag is 366 bytes and the insertion is **367** — tag plus a
+newline — at offset 242,715.
+
+Two consequences. **Live HTML can never equal deployed HTML** while the feature
+is on, so a naive comparison always fails. And **every visitor receives 367
+bytes that are not in this repository**, which is worth knowing on its own
+account.
+
+Not every client is injected. Same machine, same URL, no proxy
+(`netsh winhttp show proxy` reports direct access):
 
 | client | bytes |
 |---|---|
-| `curl.exe` | 242,730 — correct |
-| `Invoke-WebRequest -OutFile` | 243,097 — re-encoded |
+| `curl.exe` | 242,730 — the deployed file |
+| .NET stack (`WebClient`, `Invoke-WebRequest`) | 243,097 — beacon injected |
+
+`verify` therefore strips the beacon, trying tag-plus-newline first and
+tag-only second, and reports the served length when it did.
 
 It resolves hashed routes (`/ab4d46…` → `m.html`) by parsing `PATH_MAP` out of
 `src\index.js`, so it survives route-token rotation.
