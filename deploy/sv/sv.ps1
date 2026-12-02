@@ -131,7 +131,10 @@ function Invoke-Build {
     Where-Object { $_.Name -in @('desktop.ini', 'Thumbs.db', '.DS_Store') } |
     ForEach-Object { Write-Host "removed stray $($_.Name)"; Remove-Item $_.FullName -Force }
 
-  $added = ($changes | Where-Object { $_.Kind -eq 'ADDED' }).Count
+  # @() matters: in PowerShell 5.1, .Count on a single-object pipeline result
+  # can come back null, which made this read 0 for a one-file addition and the
+  # file-count guard then expected 46 instead of 47.
+  $added = @($changes | Where-Object { $_.Kind -eq 'ADDED' }).Count
   $final = (Get-ChildItem $dest -Recurse -File -Force).Count
   if ($final -ne ($BASE_COUNT + $added)) {
     Fail "public/ has $final files, expected $($BASE_COUNT + $added). Do not deploy."
