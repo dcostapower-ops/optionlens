@@ -253,8 +253,33 @@ function Invoke-Verify {
       $wc.Headers.Add('Cache-Control', 'no-cache')
       $wc.DownloadFile("$origin$path", $tmp)
       $wc.Dispose()
-      $liveHash = (Get-FileHash $tmp -Algorithm SHA256).Hash
-      $liveLen  = (Get-Item $tmp).Length
+      $liveLen = (Get-Item $tmp).Length
+
+      # Cloudflare Web Analytics injects a beacon <script> just before </body>
+      # on HTML responses when the feature is enabled on the zone. Measured
+      # 2026-12-02 on m.html: +367 bytes at offset 242,715. It is added at the
+      # edge, so the live bytes can never equal the deployed bytes for HTML
+      # while it is on. Strip it before hashing, and say so.
+      # Measured: the tag is 366 bytes and the insertion is 367, i.e. the tag
+      # plus one newline. Stripping the tag alone leaves a stray byte, so try
+      # both forms and accept whichever reconstructs the deployed file.
+      $servedLen      = $liveLen
+      $beaconStripped = $false
+      $liveHash       = (Get-FileHash $tmp -Algorithm SHA256).Hash
+
+      if ($liveHash -ne $localHash -and $rel -match '\.html?$') {
+        $utf8 = New-Object Text.UTF8Encoding $false
+        $text = [IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8)
+        foreach ($rx in @('<script[^>]*data-cf-beacon[^>]*>\s*</script>\r?\n',
+                          '<script[^>]*data-cf-beacon[^>]*>\s*</script>')) {
+          $clean = [regex]::Replace($text, $rx, '')
+          if ($clean.Length -eq $text.Length) { continue }
+          [IO.File]::WriteAllText($tmp, $clean, $utf8)
+          $try = (Get-FileHash $tmp -Algorithm SHA256).Hash
+          if ($try -eq $localHash) { $liveHash = $try; $beaconStripped = $true; break }
+        }
+      }
+      $liveLen = (Get-Item $tmp).Length
     } catch {
       Write-Host ("  {0,-24} FETCH FAILED  {1}" -f $rel, $_.Exception.Message) -ForegroundColor Red
       $bad++; continue
@@ -264,6 +289,9 @@ function Invoke-Verify {
 
     if ($liveHash -eq $localHash) {
       Write-Host ("  {0,-24} {1,-36} {2} bytes  MATCH" -f $rel, $path, $liveLen) -ForegroundColor Green
+      if ($beaconStripped) {
+        Write-Host ("  {0,-24} served as {1} bytes; Cloudflare Web Analytics beacon stripped before hashing" -f '', $servedLen) -ForegroundColor DarkGray
+      }
     } else {
       Write-Host ("  {0,-24} {1,-36} live {2}b {3}" -f $rel, $path, $liveLen, $liveHash.Substring(0,12)) -ForegroundColor Red
       Write-Host ("  {0,-24} {1,-36} local {2}b {3}" -f '', '', $localLen, $localHash.Substring(0,12)) -ForegroundColor Red
