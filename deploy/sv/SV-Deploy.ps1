@@ -272,6 +272,11 @@ function Run-Proc($exe, $argv, $workDir, $label, $successPattern) {
 
   $p = Start-Process -FilePath $exe -ArgumentList $argv -WorkingDirectory $workDir `
                      -NoNewWindow -PassThru -RedirectStandardOutput $outF -RedirectStandardError $errF
+  # Touching .Handle forces .NET to cache the process handle. Without it,
+  # Start-Process -PassThru returns an object whose ExitCode reads back empty
+  # once the process has gone, even after WaitForExit - which is exactly what
+  # happened here on 2026-12-03, pushing every run onto the text fallback.
+  try { $null = $p.Handle } catch { }
   $posO = 0; $posE = 0
   while (-not $p.HasExited) {
     Start-Sleep -Milliseconds 250
