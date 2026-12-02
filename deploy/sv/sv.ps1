@@ -147,39 +147,45 @@ function Invoke-Build {
   }
 
   Ok "Built public/: $final files (baseline $BASE_COUNT + $added added), $gotBytes bytes, worker $wsize bytes."
-  return $changes
+  $script:Changes = $changes
 }
 
 # ---------------------------------------------------------------- plan ----
 function Invoke-Plan {
   Require-Env
-  $changes = Invoke-Build
+  Invoke-Build
+  $changes = @($script:Changes)
 
   Head "CHANGESET -> $Env"
+  Write-Host "  comparing overlay\ against the baseline capture in" -ForegroundColor DarkGray
+  Write-Host "  backups\production-2026-12-01\  (not against what is live right now)" -ForegroundColor DarkGray
+  Write-Host ""
   if ($changes.Count -eq 0) {
-    Write-Host "  (overlay is empty - this deploy would change nothing but the worker script)"
+    Write-Host "  (overlay is empty - this deploy would change no assets)"
   }
-  foreach ($c in $changes | Sort-Object File) {
+  foreach ($c in ($changes | Sort-Object File)) {
     $line = "  {0,-10} {1,-28} {2} -> {3} bytes" -f $c.Kind, $c.File, $c.Before, $c.After
     if ($c.Kind -eq 'IDENTICAL') { Write-Host $line -ForegroundColor DarkGray }
     else                         { Write-Host $line -ForegroundColor Yellow }
   }
-  Write-Host ("  {0,-10} {1} baseline assets" -f 'UNCHANGED', ($BASE_COUNT - ($changes | Where-Object { $_.Kind -ne 'ADDED' }).Count))
+  $replaced  = @($changes | Where-Object { $_.Kind -ne 'ADDED' }).Count
+  $unchanged = $BASE_COUNT - $replaced
+  Write-Host ("  {0,-10} {1} baseline assets" -f 'UNCHANGED', $unchanged)
   Write-Host "  DELETED    none - every baseline file is present by construction"
+  Write-Host ""
+  Write-Host "  To confirm what is actually live, run:  .\sv.ps1 verify $Env" -ForegroundColor DarkGray
 
   Head "WRANGLER DRY RUN"
-  if ($Env -eq 'staging') { npx wrangler deploy -e staging --dry-run }
-  else                    { npx wrangler deploy --dry-run }
+  if ($Env -eq 'staging') { npx wrangler deploy -e staging --dry-run | Out-Host }
+  else                    { npx wrangler deploy --dry-run | Out-Host }
   if ($LASTEXITCODE -ne 0) { Fail "wrangler --dry-run exited $LASTEXITCODE" }
-
-  return $changes
 }
 
 # -------------------------------------------------------------- deploy ----
 function Invoke-Deploy {
   Require-Env
-  $changes = Invoke-Plan
-  $real    = @($changes | Where-Object { $_.Kind -ne 'IDENTICAL' })
+  Invoke-Plan
+  $real = @($script:Changes | Where-Object { $_.Kind -ne 'IDENTICAL' })
 
   Head "ABOUT TO DEPLOY TO $($Env.ToUpper())"
   if ($Env -eq 'production') {
@@ -199,8 +205,8 @@ function Invoke-Deploy {
   }
 
   Head "DEPLOYING"
-  if ($Env -eq 'staging') { npx wrangler deploy -e staging }
-  else                    { npx wrangler deploy }
+  if ($Env -eq 'staging') { npx wrangler deploy -e staging | Out-Host }
+  else                    { npx wrangler deploy | Out-Host }
   if ($LASTEXITCODE -ne 0) { Fail "wrangler deploy exited $LASTEXITCODE - verify the live site before retrying." }
 
   Start-Sleep -Seconds 5
@@ -257,8 +263,8 @@ function Invoke-Verify {
 }
 
 switch ($Command) {
-  'build'  { Invoke-Build  | Out-Null }
-  'plan'   { Invoke-Plan   | Out-Null }
+  'build'  { Invoke-Build }
+  'plan'   { Invoke-Plan }
   'deploy' { Invoke-Deploy }
   'verify' { Invoke-Verify }
 }
